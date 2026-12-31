@@ -82,12 +82,13 @@ Ready projects are in [`models/3mf`](models/3mf), single parts in [`models/stl`]
 
 | File | Material | Contents |
 |---|---|---|
-| `1_black.3mf` | PETG-CF or PETG, black, and white for the symbols | Case, base, key plate, knob, nine keycaps |
-| `2_white.3mf` | PETG, white | LED tray and light ring |
+| `1_black_parts.3mf` | PETG-CF or PETG, black | Case, base, key plate, knob |
+| `2_white_parts.3mf` | PETG, white | LED tray and light ring |
+| `keycaps_PrusaSlicer.3mf`, `keycaps_OrcaSlicer_ElegooSlicer.3mf` | PETG-CF or PETG, black and white | Nine two-color keycaps, colors already assigned |
 | `3_stand.3mf` | PETG-CF or PETG | Stand, tilts the pad 30° more |
 
 - Layer 0.2 mm, no supports. Walls and infill are set in the projects.
-- The symbols are separate bodies in the keycaps: extruder 1 is black, extruder 2 is white. With one color, print the caps and symbols separately, or skip the symbols.
+- Each keycap is one model with the symbol inside: extruder 1 is black, extruder 2 is white. In the 3.0 beta of PrusaSlicer use **Import**, not **Open**. For another slicer take `key1_circle.stl` to `key9_bolt.stl`, split the model into parts and give the symbol its color.
 - Carbon-filled filament needs a hardened nozzle.
 - Print the key plate and one keycap first, and check that a switch clicks in and the cap fits.
 
