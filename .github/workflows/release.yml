@@ -1,10 +1,28 @@
 # Builds, signs and publishes the version written in companion/Cargo.toml.
 # Actions > Release > Run workflow. Needs the secret RELEASE_KEY.
 name: Release
-on: { workflow_dispatch: }
+on:
+  workflow_dispatch:
+    inputs:
+      check_only: { description: Only check the signing key, type: boolean, default: false }
 permissions: { contents: write }
 jobs:
+  # Fails here, before the long builds, when something is missing
+  ready:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install --break-system-packages --ignore-installed cryptography
+      - run: python3 tools/release.py --check-key
+        env: { RELEASE_KEY: "${{ secrets.RELEASE_KEY }}" }
+      - if: ${{ !inputs.check_only }}
+        run: |
+          v="v$(sed -n 's/^version = "\(.*\)"/\1/p' companion/Cargo.toml | head -1)"
+          if gh release view "$v" >/dev/null 2>&1; then echo "::error::$v is out already, raise version in companion/Cargo.toml"; exit 1; fi
+        env: { GH_TOKEN: "${{ github.token }}" }
   firmware:
+    needs: ready
+    if: ${{ !inputs.check_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -13,6 +31,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: firmware, path: dist/MacropadEmber.uf2 }
   companion:
+    needs: ready
+    if: ${{ !inputs.check_only }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

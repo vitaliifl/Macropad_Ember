@@ -20,6 +20,7 @@ p.add_argument("--uf2", type=pathlib.Path)
 p.add_argument("--out", type=pathlib.Path, default=root / "dist")
 p.add_argument("--key", type=pathlib.Path)
 p.add_argument("--new-key", type=pathlib.Path)
+p.add_argument("--check-key", action="store_true", help="only see whether the key fits this repository")
 a = p.parse_args()
 
 if a.new_key:
@@ -29,15 +30,20 @@ if a.new_key:
     a.new_key.write_text(key.private_bytes(s.Encoding.Raw, s.PrivateFormat.Raw, s.NoEncryption()).hex())
     pub.write_text(public(key) + "\n")
     sys.exit("New key written. Programs that are already installed trust only the old one.")
-if not a.exe or not a.uf2:
+if not a.check_key and (not a.exe or not a.uf2):
     p.error("--exe and --uf2 are needed")
 
 text = a.key.read_text() if a.key else os.environ.get("RELEASE_KEY", "")
 if not text.strip():
     sys.exit("No key: set RELEASE_KEY or give --key FILE")
-key = Ed25519PrivateKey.from_private_bytes(bytes.fromhex(text.strip()))
+try:
+    key = Ed25519PrivateKey.from_private_bytes(bytes.fromhex(text.strip()))
+except ValueError:
+    sys.exit("The key must be 64 hexadecimal digits")
 if public(key) != pub.read_text().strip():
     sys.exit("This key doesn't match companion/release.pub, installed programs would refuse the update")
+if a.check_key:
+    sys.exit(print("The key fits"))
 
 version = re.search(r'^version = "([\d.]+)"', (root / "companion/Cargo.toml").read_text(), re.M)[1]
 firmware = int(re.search(r"#define LINK_FIRMWARE (\d+)", (root / "firmware/macropad9/keymaps/vial/link.h").read_text())[1])
