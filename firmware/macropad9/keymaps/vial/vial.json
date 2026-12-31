@@ -1,0 +1,197 @@
+{
+  "name": "Macropad Ember",
+  "vendorId": "0xFEED",
+  "productId": "0x3909",
+  "lighting": "vialrgb",
+  "customKeycodes": [
+    {
+      "name": "ADJ BRI",
+      "title": "Knob changes brightness",
+      "shortName": "ADJ BRI"
+    },
+    {
+      "name": "ADJ MODE",
+      "title": "Knob changes light effect",
+      "shortName": "ADJ MODE"
+    },
+    {
+      "name": "ADJ HUE",
+      "title": "Knob changes colour",
+      "shortName": "ADJ HUE"
+    },
+    {
+      "name": "ADJ SPD",
+      "title": "Knob changes effect speed",
+      "shortName": "ADJ SPD"
+    },
+    {
+      "name": "ADJ SAT",
+      "title": "Knob changes saturation",
+      "shortName": "ADJ SAT"
+    },
+    {
+      "name": "ADJ +",
+      "title": "Increase selected",
+      "shortName": "ADJ +"
+    },
+    {
+      "name": "ADJ -",
+      "title": "Decrease selected",
+      "shortName": "ADJ -"
+    },
+    {
+      "name": "ACT 1",
+      "title": "Companion action 1",
+      "shortName": "ACT 1"
+    },
+    {
+      "name": "ACT 2",
+      "title": "Companion action 2",
+      "shortName": "ACT 2"
+    },
+    {
+      "name": "ACT 3",
+      "title": "Companion action 3",
+      "shortName": "ACT 3"
+    },
+    {
+      "name": "ACT 4",
+      "title": "Companion action 4",
+      "shortName": "ACT 4"
+    },
+    {
+      "name": "ACT 5",
+      "title": "Companion action 5",
+      "shortName": "ACT 5"
+    },
+    {
+      "name": "ACT 6",
+      "title": "Companion action 6",
+      "shortName": "ACT 6"
+    },
+    {
+      "name": "ACT 7",
+      "title": "Companion action 7",
+      "shortName": "ACT 7"
+    },
+    {
+      "name": "ACT 8",
+      "title": "Companion action 8",
+      "shortName": "ACT 8"
+    },
+    {
+      "name": "ACT 9",
+      "title": "Companion action 9",
+      "shortName": "ACT 9"
+    },
+    {
+      "name": "ACT 10",
+      "title": "Companion action 10",
+      "shortName": "ACT 10"
+    },
+    {
+      "name": "ACT 11",
+      "title": "Companion action 11",
+      "shortName": "ACT 11"
+    },
+    {
+      "name": "ACT 12",
+      "title": "Companion action 12",
+      "shortName": "ACT 12"
+    },
+    {
+      "name": "ACT 13",
+      "title": "Companion action 13",
+      "shortName": "ACT 13"
+    },
+    {
+      "name": "ACT 14",
+      "title": "Companion action 14",
+      "shortName": "ACT 14"
+    },
+    {
+      "name": "ACT 15",
+      "title": "Companion action 15",
+      "shortName": "ACT 15"
+    },
+    {
+      "name": "ACT 16",
+      "title": "Companion action 16",
+      "shortName": "ACT 16"
+    },
+    {
+      "name": "ACT 17",
+      "title": "Companion action 17",
+      "shortName": "ACT 17"
+    },
+    {
+      "name": "ACT 18",
+      "title": "Companion action 18",
+      "shortName": "ACT 18"
+    },
+    {
+      "name": "ACT 19",
+      "title": "Companion action 19",
+      "shortName": "ACT 19"
+    },
+    {
+      "name": "ACT 20",
+      "title": "Companion action 20",
+      "shortName": "ACT 20"
+    },
+    {
+      "name": "ACT 21",
+      "title": "Companion action 21",
+      "shortName": "ACT 21"
+    },
+    {
+      "name": "ACT 22",
+      "title": "Companion action 22",
+      "shortName": "ACT 22"
+    },
+    {
+      "name": "ACT 23",
+      "title": "Companion action 23",
+      "shortName": "ACT 23"
+    },
+    {
+      "name": "ACT 24",
+      "title": "Companion action 24",
+      "shortName": "ACT 24"
+    }
+  ],
+  "matrix": {
+    "rows": 4,
+    "cols": 3
+  },
+  "layouts": {
+    "keymap": [
+      [
+        "0,0\n\n\n\n\n\n\n\n\ne",
+        "0,1\n\n\n\n\n\n\n\n\ne",
+        {
+          "x": 0.25
+        },
+        "3,0"
+      ],
+      [
+        {
+          "y": 0.25
+        },
+        "0,0",
+        "0,1",
+        "0,2"
+      ],
+      [
+        "1,0",
+        "1,1",
+        "1,2"
+      ],
+      [
+        "2,0",
+        "2,1",
+        "2,2"
+      ]
+    ]
+  }
+}

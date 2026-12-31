@@ -1,0 +1,28 @@
+name: Check
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  companion:
+    runs-on: windows-latest
+    defaults: { run: { working-directory: companion } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo build --release --locked
+  tests:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: companion } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo test --locked
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi && python3 -m pip install --break-system-packages qmk
+      - run: tools/build-firmware.sh /tmp/vial-qmk
+      - uses: actions/upload-artifact@v4
+        with: { name: firmware, path: dist/MacropadEmber.uf2 }

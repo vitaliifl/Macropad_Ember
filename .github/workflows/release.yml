@@ -1,0 +1,36 @@
+# Builds, signs and publishes the version written in companion/Cargo.toml.
+# Actions > Release > Run workflow. Needs the secret RELEASE_KEY.
+name: Release
+on: { workflow_dispatch: }
+permissions: { contents: write }
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi && python3 -m pip install --break-system-packages qmk
+      - run: tools/build-firmware.sh /tmp/vial-qmk
+      - uses: actions/upload-artifact@v4
+        with: { name: firmware, path: dist/MacropadEmber.uf2 }
+  companion:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo build --release --locked
+        working-directory: companion
+        env: { RUSTFLAGS: -C target-feature=+crt-static }
+      - uses: actions/upload-artifact@v4
+        with: { name: companion, path: companion/target/release/macropad9.exe }
+  publish:
+    needs: [firmware, companion]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: built }
+      - run: python3 -m pip install --break-system-packages --ignore-installed cryptography
+      - run: python3 tools/release.py --exe built/companion/macropad9.exe --uf2 built/firmware/MacropadEmber.uf2 --out dist
+        env: { RELEASE_KEY: "${{ secrets.RELEASE_KEY }}" }
+      - run: gh release create "v$(sed -n 's/^version = "\(.*\)"/\1/p' companion/Cargo.toml | head -1)" dist/* --target "$GITHUB_SHA" --generate-notes
+        env: { GH_TOKEN: "${{ github.token }}" }

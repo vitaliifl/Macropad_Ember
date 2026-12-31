@@ -1,0 +1,292 @@
+{
+  "manufacturer": "Drukariam",
+  "keyboard_name": "Macropad Ember",
+  "maintainer": "drukariam",
+  "processor": "RP2040",
+  "bootloader": "rp2040",
+  "board": "GENERIC_RP_RP2040",
+  "features": {
+    "bootmagic": true,
+    "extrakey": true,
+    "mousekey": true,
+    "nkro": false,
+    "encoder": true,
+    "oled": true,
+    "rgb_matrix": true
+  },
+  "matrix_pins": {
+    "direct": [
+      [
+        "GP2",
+        "GP3",
+        "GP4"
+      ],
+      [
+        "GP5",
+        "GP6",
+        "GP7"
+      ],
+      [
+        "GP8",
+        "GP9",
+        "GP10"
+      ],
+      [
+        "GP13",
+        null,
+        null
+      ]
+    ]
+  },
+  "encoder": {
+    "rotary": [
+      {
+        "pin_a": "GP11",
+        "pin_b": "GP12",
+        "resolution": 4
+      }
+    ]
+  },
+  "ws2812": {
+    "pin": "GP22",
+    "driver": "vendor"
+  },
+  "rgb_matrix": {
+    "driver": "custom",
+    "max_brightness": 255,
+    "sleep": true,
+    "center_point": [
+      112,
+      45
+    ],
+    "default": {
+      "animation": "cycle_left_right",
+      "val": 255,
+      "speed": 60
+    },
+    "animations": {
+      "breathing": true,
+      "cycle_all": true,
+      "cycle_left_right": true,
+      "cycle_up_down": true,
+      "rainbow_moving_chevron": true,
+      "cycle_out_in": true,
+      "cycle_pinwheel": true,
+      "cycle_spiral": true,
+      "hue_breathing": true,
+      "hue_pendulum": true,
+      "hue_wave": true,
+      "solid_reactive_simple": true,
+      "solid_reactive": true,
+      "solid_reactive_wide": true,
+      "splash": true,
+      "multisplash": true,
+      "solid_splash": true
+    },
+    "layout": [
+      {
+        "matrix": [
+          0,
+          0
+        ],
+        "x": 40,
+        "y": 28,
+        "flags": 4
+      },
+      {
+        "matrix": [
+          0,
+          1
+        ],
+        "x": 112,
+        "y": 28,
+        "flags": 4
+      },
+      {
+        "matrix": [
+          0,
+          2
+        ],
+        "x": 184,
+        "y": 28,
+        "flags": 4
+      },
+      {
+        "matrix": [
+          1,
+          2
+        ],
+        "x": 184,
+        "y": 45,
+        "flags": 4
+      },
+      {
+        "matrix": [
+          1,
+          1
+        ],
+        "x": 112,
+        "y": 45,
+        "flags": 4
+      },
+      {
+        "matrix": [
+          1,
+          0
+        ],
+        "x": 40,
+        "y": 45,
+        "flags": 4
+      },
+      {
+        "matrix": [
+          2,
+          0
+        ],
+        "x": 40,
+        "y": 62,
+        "flags": 4
+      },
+      {
+        "matrix": [
+          2,
+          1
+        ],
+        "x": 112,
+        "y": 62,
+        "flags": 4
+      },
+      {
+        "matrix": [
+          2,
+          2
+        ],
+        "x": 184,
+        "y": 62,
+        "flags": 4
+      },
+      {
+        "x": 170,
+        "y": 18,
+        "flags": 2
+      },
+      {
+        "x": 147,
+        "y": 14,
+        "flags": 2
+      },
+      {
+        "x": 147,
+        "y": 6,
+        "flags": 2
+      },
+      {
+        "x": 170,
+        "y": 2,
+        "flags": 2
+      },
+      {
+        "x": 193,
+        "y": 6,
+        "flags": 2
+      },
+      {
+        "x": 193,
+        "y": 14,
+        "flags": 2
+      }
+    ]
+  },
+  "usb": {
+    "vid": "0xFEED",
+    "pid": "0x3909",
+    "device_version": "1.6.0"
+  },
+  "layouts": {
+    "LAYOUT": {
+      "layout": [
+        {
+          "label": "ENC",
+          "matrix": [
+            3,
+            0
+          ],
+          "x": 2,
+          "y": 0
+        },
+        {
+          "matrix": [
+            0,
+            0
+          ],
+          "x": 0,
+          "y": 1.25
+        },
+        {
+          "matrix": [
+            0,
+            1
+          ],
+          "x": 1,
+          "y": 1.25
+        },
+        {
+          "matrix": [
+            0,
+            2
+          ],
+          "x": 2,
+          "y": 1.25
+        },
+        {
+          "matrix": [
+            1,
+            0
+          ],
+          "x": 0,
+          "y": 2.25
+        },
+        {
+          "matrix": [
+            1,
+            1
+          ],
+          "x": 1,
+          "y": 2.25
+        },
+        {
+          "matrix": [
+            1,
+            2
+          ],
+          "x": 2,
+          "y": 2.25
+        },
+        {
+          "matrix": [
+            2,
+            0
+          ],
+          "x": 0,
+          "y": 3.25
+        },
+        {
+          "matrix": [
+            2,
+            1
+          ],
+          "x": 1,
+          "y": 3.25
+        },
+        {
+          "matrix": [
+            2,
+            2
+          ],
+          "x": 2,
+          "y": 3.25
+        }
+      ]
+    }
+  }
+}
