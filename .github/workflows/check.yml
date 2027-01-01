@@ -3,6 +3,7 @@ on:
   push: { branches: [main, "try/**"] }
   pull_request:
 permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
   companion:
     runs-on: windows-latest

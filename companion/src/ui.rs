@@ -34,13 +34,12 @@ struct Job { now: &'static str, end: Option<Result<Done, String>> }
 enum Done { Checked(Release), App, Pad }
 #[cfg(any(windows, target_os = "macos"))]
 #[derive(Default)]
-struct Desk { api: Option<hidapi::HidApi> }
+struct Desk { api: crate::link::Finder }
 #[cfg(any(windows, target_os = "macos"))]
 impl update::Rig for Desk {
     fn drives(&mut self) -> Vec<std::path::PathBuf> { crate::win::pico_drives() }
     fn pad(&mut self) -> Option<Box<dyn Pad>> {
-        if self.api.is_none() { self.api = hidapi::HidApi::new().ok(); }
-        self.api.as_mut().and_then(crate::link::Usb::open).map(|u| Box::new(u) as _)
+        self.api.open().map(|u| Box::new(u) as _)
     }
     fn wait(&mut self) { std::thread::sleep(Duration::from_millis(250)); }
 }
@@ -62,7 +61,7 @@ pub struct App {
     save_at: Option<Instant>,
     pad: Option<Box<dyn Pad>>,
     #[cfg(any(windows, target_os = "macos"))]
-    api: Option<hidapi::HidApi>,
+    api: crate::link::Finder,
     try_at: Instant,
     map: Keymap,
     offer_backup: bool,
@@ -131,7 +130,7 @@ impl App {
             firmware: 0, system: 0, idle: Idle::default(), release: None, job: None, flash: false, quiet: true,
             cfg: Config::load(), stamp: None, save_at: None, pad: None,
             #[cfg(any(windows, target_os = "macos"))]
-            api: None,
+            api: Default::default(),
             try_at: Instant::now(), map: factory(), offer_backup: false, tab: Tab::Keys, layer: 0, sel: Sel::Key(0), tap: 0, kind: Kind::Media, capture: false, win_mod: false,
             light: Light::default(), light_shown: false, programs: vec![], note: None,
             #[cfg(any(windows, target_os = "macos"))]
@@ -161,10 +160,7 @@ impl App {
     fn find(&mut self) -> Option<Box<dyn Pad>> {
         #[cfg(target_os = "macos")]
         if std::env::var_os("M9_DEMO").is_some() { return Some(Box::new(demo::Demo(factory()))); }
-        if self.api.is_none() {
-            self.api = hidapi::HidApi::new().ok();
-        }
-        self.api.as_mut().and_then(crate::link::Usb::open).map(|u| Box::new(u) as _)
+        self.api.open().map(|u| Box::new(u) as _)
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     fn find(&mut self) -> Option<Box<dyn Pad>> {
@@ -1106,7 +1102,20 @@ pub mod demo {
             (5, 0) => app.tab = Tab::Light,
             (6, 0) => app.tab = Tab::Screen,
             (7, 0) => app.tab = Tab::More,
-            (8, _) => std::process::exit(0),
+            (8, 0) => {
+                // A window of the system over ours: it must come, and go by Escape
+                #[cfg(target_os = "macos")]
+                {
+                    let to = std::path::Path::new(&dir).join("dialog.png");
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_secs(4));
+                        let _ = std::process::Command::new("screencapture").arg("-x").arg(to).status();
+                        let _ = std::process::Command::new("osascript").args(["-e", "tell application \"System Events\" to key code 53"]).status();
+                    });
+                    eprintln!("dialog gave {:?}", rfd::FileDialog::new().add_filter("UF2", &["uf2"]).pick_file());
+                }
+            }
+            (9, _) => std::process::exit(0),
             (_, 9) => { let _ = std::process::Command::new(if cfg!(target_os = "macos") { "screencapture" } else { "import" }).args(if cfg!(target_os = "macos") { &["-x"][..] } else { &["-window", "root"][..] }).arg(std::path::Path::new(&dir).join(format!("s{step}.png"))).status(); }
             _ => {}
         }

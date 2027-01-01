@@ -7,10 +7,10 @@ A 3D-printed macropad with nine keys, a big knob in a ring of light, and a small
 <img src="docs/images/pad.jpg" width="560" alt="Macropad Ember on a desk">
 
 - **Nine mechanical keys**, up to three actions each: one, two or three presses.
-- **Eight layers** that switch by themselves when you change programs on the PC.
+- **Eight layers** that switch by themselves when you change programs on the computer.
 - **A screen with a face.** It shows key labels, volume and the playing track, and looks around or naps when idle.
 - **15 LEDs** under the keys and around the knob, 18 effects, and a current limit that keeps USB safe.
-- **A Windows program** to set everything up, in English and Ukrainian.
+- **A program for Windows and macOS** to set everything up, in English and Ukrainian.
 - **Updates in one click**, for the program and for the pad.
 
 ![Screens of the pad](docs/images/screens.en.png)
@@ -20,11 +20,14 @@ A 3D-printed macropad with nine keys, a big knob in a ring of light, and a small
 ## Quick start
 
 1. Print the parts, [solder](#wiring) and [assemble](#assembly) the pad.
-2. Download `MacropadEmber.uf2` and `MacropadEmber.exe` from [Releases](https://github.com/vitaliifl/Macropad_Ember/releases/latest).
+2. Download `MacropadEmber.uf2` and `MacropadEmber.exe` from [Releases](https://github.com/vitaliifl/Macropad_Ember/releases/latest). For a Mac, see [below](#on-a-mac) where to get the files.
 3. Hold **BOOTSEL** on the Pico, plug in USB, and copy `MacropadEmber.uf2` to the `RPI-RP2` drive.
-4. Start `MacropadEmber.exe`, open **More** and press **Install on this computer**.
+4. Start the program, open **More** and press **Install on this computer**.
 
-The program isn't signed for Windows, so SmartScreen may warn about an unknown publisher the first time: **More info**, then **Run anyway**.
+The program has no paid certificate, so the system warns you the first time:
+
+- **Windows**: **More info**, then **Run anyway**.
+- **macOS**: close the warning, open **System Settings → Privacy & Security**, scroll down and press **Open Anyway**. On macOS 14 and older you can also right-click the program and choose **Open**.
 
 ## Using the pad
 
@@ -39,7 +42,7 @@ Everything here can be changed. The factory layers are Media, Fusion 360, F13–
 
 ## The program
 
-It sits near the clock and uses about 13 MB of memory. The pad also works without it, on any system, with the keys you set last.
+It sits near the clock, or in the menu bar on a Mac, and uses little memory. The pad also works without it, on any system, with the keys you set last.
 
 ![Keys tab](docs/images/app-keys.en.png)
 
@@ -52,6 +55,26 @@ It sits near the clock and uses about 13 MB of memory. The pad also works withou
 ![Screen tab](docs/images/app-screen.en.png)
 
 The pad also works with [Vial](https://get.vial.today/), except for the second and third press and PC actions.
+
+### On a Mac
+
+> The Mac version is a release candidate. It is on the [list of all releases](https://github.com/vitaliifl/Macropad_Ember/releases), marked **Pre-release**, with firmware 7 that works for both systems.
+
+The program runs on macOS 11 and newer, on Intel and Apple Silicon. The pad notices by itself which system it is plugged into. If it ever gets that wrong, choose the system in **More**.
+
+You set the keys once, and on a Mac they turn into what is usual there:
+
+| On Windows | On a Mac |
+|---|---|
+| Ctrl+C, Ctrl+V, Ctrl+Z and the like | Cmd+C, Cmd+V, Cmd+Z |
+| Win+D, show the desktop | F11 |
+| Win+L, lock | Ctrl+Cmd+Q |
+| Win+V, clipboard history | Cmd+Space, Spotlight |
+| Win+Shift+S, a part of the screen | Ctrl+Shift+Cmd+4 |
+| Ctrl+Y, redo | Cmd+Shift+Z |
+| Alt+← and Alt+→, back and forward | Cmd+[ and Cmd+] |
+
+macOS asks for two permissions, and only when they are needed: **Accessibility** to type a text from a key, and **removable volumes** to update the pad. The playing track is shown for Music and Spotify.
 
 ### Updates
 
@@ -129,12 +152,12 @@ This is a hobby project, provided as is. If you're new to electronics, have some
 | Folder | What's inside |
 |---|---|
 | [`firmware`](firmware) | Keyboard for [vial-qmk](https://github.com/vial-kb/vial-qmk), C. `tools/build-firmware.sh` downloads the right version and builds it |
-| [`companion`](companion) | The Windows program, Rust and egui. `cargo build --release` |
+| [`companion`](companion) | The program for Windows and macOS, Rust and egui. `cargo build --release`, and `tools/build-mac.sh` for the Mac bundle |
 | [`models`](models) | STL, STEP and 3MF |
 | [`tools`](tools) | Building and signing of releases |
 
 - The USB protocol is described in [`link.h`](firmware/macropad9/keymaps/vial/link.h).
-- To release: raise `version` in `companion/Cargo.toml` and, for new firmware, `LINK_FIRMWARE` in `link.h`. Then run **Actions → Release**. It needs the signing key in the `RELEASE_KEY` secret.
+- To release: raise `version` in `companion/Cargo.toml` and, for new firmware, `LINK_FIRMWARE` in `link.h`. Then run **Actions → Release**. A version like `1.3.0-rc.1` becomes a pre-release that nobody gets as an update. It needs the signing key in the `RELEASE_KEY` secret.
 - In a fork, make your own key with `python tools/release.py --new-key FILE` and change `REPO` in `companion/src/update.rs`.
 
 ## Licences

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Signs a release: python tools/release.py --exe MacropadEmber.exe --uf2 MacropadEmber.uf2 --out dist
+"""Signs a release: python tools/release.py --exe MacropadEmber.exe --mac MacropadEmber-mac.zip --uf2 MacropadEmber.uf2 --out dist
 
 The private key comes from the RELEASE_KEY variable or from --key FILE. It never belongs in the repository.
+A release candidate (1.3.0-rc.1) gets no latest.json, so programs never offer it as an update.
 `python tools/release.py --new-key FILE` makes another key and writes its public half to companion/release.pub.
 """
 import argparse, hashlib, json, os, pathlib, re, shutil, sys
@@ -16,6 +17,7 @@ def public(key):
 
 p = argparse.ArgumentParser()
 p.add_argument("--exe", type=pathlib.Path)
+p.add_argument("--mac", type=pathlib.Path)
 p.add_argument("--uf2", type=pathlib.Path)
 p.add_argument("--out", type=pathlib.Path, default=root / "dist")
 p.add_argument("--key", type=pathlib.Path)
@@ -30,8 +32,8 @@ if a.new_key:
     a.new_key.write_text(key.private_bytes(s.Encoding.Raw, s.PrivateFormat.Raw, s.NoEncryption()).hex())
     pub.write_text(public(key) + "\n")
     sys.exit("New key written. Programs that are already installed trust only the old one.")
-if not a.check_key and (not a.exe or not a.uf2):
-    p.error("--exe and --uf2 are needed")
+if not a.check_key and not (a.exe and a.mac and a.uf2):
+    p.error("--exe, --mac and --uf2 are needed")
 
 text = a.key.read_text() if a.key else os.environ.get("RELEASE_KEY", "")
 if not text.strip():
@@ -45,14 +47,16 @@ if public(key) != pub.read_text().strip():
 if a.check_key:
     sys.exit(print("The key fits"))
 
-version = re.search(r'^version = "([\d.]+)"', (root / "companion/Cargo.toml").read_text(), re.M)[1]
+version = re.search(r'^version = "(\d+\.\d+\.\d+(?:-rc\.\d+)?)"', (root / "companion/Cargo.toml").read_text(), re.M)[1]
 firmware = int(re.search(r"#define LINK_FIRMWARE (\d+)", (root / "firmware/macropad9/keymaps/vial/link.h").read_text())[1])
 a.out.mkdir(parents=True, exist_ok=True)
 sums = {}
-for name, src in (("MacropadEmber.exe", a.exe), ("MacropadEmber.uf2", a.uf2)):
+for name, src in (("MacropadEmber.exe", a.exe), ("MacropadEmber-mac.zip", a.mac), ("MacropadEmber.uf2", a.uf2)):
     shutil.copyfile(src, a.out / name)
     sums[name] = hashlib.sha256(src.read_bytes()).hexdigest()
-data = json.dumps({"app": version, "app_sha256": sums["MacropadEmber.exe"], "firmware": firmware, "firmware_sha256": sums["MacropadEmber.uf2"]}, indent=2).encode()
+if "-" in version:
+    sys.exit(print(f"v{version}, firmware v{firmware}, a candidate"))
+data = json.dumps({"app": version, "app_sha256": sums["MacropadEmber.exe"], "mac_sha256": sums["MacropadEmber-mac.zip"], "firmware": firmware, "firmware_sha256": sums["MacropadEmber.uf2"]}, indent=2).encode()
 (a.out / "latest.json").write_bytes(data)
 (a.out / "latest.json.sig").write_text(key.sign(data).hex())
 print(f"v{version}, firmware v{firmware}")

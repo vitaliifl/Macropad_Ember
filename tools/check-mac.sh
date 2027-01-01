@@ -22,6 +22,12 @@ ok "the window opens" 'pgrep -f "macropad9 --ui" >/dev/null'
 ok "the icon is in the menu bar" '[ "$(running | grep -vc -- --ui)" = 1 ]'
 [ -n "${SHOTS:-}" ] && screencapture -x "$SHOTS/opened.png"
 pkill -f "macropad9 --ui"
+pkill -f "Contents/MacOS/macropad9"; sleep 1
+echo "--- the program in front"
+M9_WATCH=1 "$from/Contents/MacOS/macropad9" --tray 2> "$work/front" & sleep 4
+for a in Calculator TextEdit Safari; do open -a $a; sleep 4; done; open -- "$HOME"; echo "open code $?"; sleep 2; cat "$work/front"
+ok "follows the program in front" 'tr "\n" " " < "$work/front" | grep -qi "calculator.*textedit.*safari"'
+killall Calculator TextEdit Safari; running
 echo "--- install, as its button does"
 "$from/Contents/MacOS/macropad9" --install; echo "code $?"; sleep 8; running
 installed="/Applications/Macropad Ember.app"; [ -d "$installed" ] || installed="$HOME/Applications/Macropad Ember.app"

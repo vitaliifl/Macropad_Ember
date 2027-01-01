@@ -85,12 +85,9 @@ fn stamp() -> Option<SystemTime> {
 }
 fn work(quit: &AtomicBool, ask: &win::QuitRequest) {
     win::com();
-    let mut api = None;
+    let mut finder = crate::link::Finder::default();
     while !quit.load(Relaxed) && !ask.asked() {
-        if api.is_none() {
-            api = hidapi::HidApi::new().ok();
-        }
-        if let Some(u) = api.as_mut().and_then(Usb::open) {
+        if let Some(u) = finder.open() {
             if serve(&u, quit, ask).is_ok() {
                 return;
             }

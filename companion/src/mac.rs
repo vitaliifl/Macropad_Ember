@@ -177,7 +177,10 @@ impl Messages {
                 if until.timeIntervalSinceNow() <= 0.0 { break; }
             }
             let f = NSWorkspace::sharedWorkspace().frontmostApplication().and_then(|a| name_of(&a));
-            if let Ok(mut g) = FRONT.lock() { *g = f; }
+            if let Ok(mut g) = FRONT.lock() {
+                if *g != f && std::env::var_os("M9_WATCH").is_some() { eprintln!("front {f:?}"); } // for tools/check-mac.sh
+                *g = f;
+            }
         });
         for t in [Tell::Quit, Tell::NewVersion, Tell::Rename] {
             let bit = 1 << t as u8;
