@@ -2,8 +2,9 @@
 # Builds "Macropad Ember.app" for Intel and Apple Silicon and packs it: tools/build-mac.sh [out]
 # Needs macOS, the Xcode command line tools and Rust.
 set -euo pipefail
-cd "$(dirname "$0")/../companion"
-out=${1:-../dist}; mkdir -p "$out"; out=$(cd "$out" && pwd)
+root=$(cd "$(dirname "$0")/.." && pwd)
+out=${1:-$root/dist}; mkdir -p "$out"; out=$(cd "$out" && pwd)
+cd "$root/companion"
 export MACOSX_DEPLOYMENT_TARGET=11.0
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 bins=()
