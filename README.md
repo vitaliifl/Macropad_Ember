@@ -20,7 +20,7 @@ A 3D-printed macropad with nine keys, a big knob in a ring of light, and a small
 ## Quick start
 
 1. Print the parts, [solder](#wiring) and [assemble](#assembly) the pad.
-2. Download `MacropadEmber.uf2` and `MacropadEmber.exe` from [Releases](https://github.com/vitaliifl/Macropad_Ember/releases/latest). For a Mac, see [below](#on-a-mac) where to get the files.
+2. Download `MacropadEmber.uf2` and the program, `MacropadEmber.exe` for Windows or `MacropadEmber-mac.zip` for a Mac, from [Releases](https://github.com/vitaliifl/Macropad_Ember/releases/latest).
 3. Hold **BOOTSEL** on the Pico, plug in USB, and copy `MacropadEmber.uf2` to the `RPI-RP2` drive.
 4. Start the program, open **More** and press **Install on this computer**.
 
@@ -57,8 +57,6 @@ It sits near the clock, or in the menu bar on a Mac, and uses little memory. The
 The pad also works with [Vial](https://get.vial.today/), except for the second and third press and PC actions.
 
 ### On a Mac
-
-> The Mac version is a release candidate. It is on the [list of all releases](https://github.com/vitaliifl/Macropad_Ember/releases), marked **Pre-release**, with firmware 7 that works for both systems.
 
 The program runs on macOS 11 and newer, on Intel and Apple Silicon. The pad notices by itself which system it is plugged into. If it ever gets that wrong, choose the system in **More**.
 

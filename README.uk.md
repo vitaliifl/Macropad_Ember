@@ -20,7 +20,7 @@
 ## Швидкий старт
 
 1. Надрукуйте деталі, [спаяйте](#підключення) й [зберіть](#збирання) макропад.
-2. Завантажте `MacropadEmber.uf2` і `MacropadEmber.exe` з [випусків](https://github.com/vitaliifl/Macropad_Ember/releases/latest). Звідки брати файли для Mac, написано [нижче](#на-mac).
+2. Завантажте `MacropadEmber.uf2` і програму, `MacropadEmber.exe` для Windows або `MacropadEmber-mac.zip` для Mac, з [випусків](https://github.com/vitaliifl/Macropad_Ember/releases/latest).
 3. Затисніть **BOOTSEL** на Pico, під'єднайте USB і скопіюйте `MacropadEmber.uf2` на диск `RPI-RP2`.
 4. Запустіть `MacropadEmber.exe`, відкрийте **Інше** й натисніть **Встановити на цей комп'ютер**.
 
@@ -57,8 +57,6 @@
 Макропад працює і з [Vial](https://get.vial.today/), крім другого й третього кліку та дій на ПК.
 
 ### На Mac
-
-> Версія для Mac поки що кандидат у випуск. Вона є в [списку всіх випусків](https://github.com/vitaliifl/Macropad_Ember/releases) з позначкою **Pre-release**, разом із прошивкою 7, яка працює з обома системами.
 
 Потрібна macOS 11 або новіша, з Intel чи Apple Silicon. Макропад сам помічає, до якої системи його підключили. Якщо помилиться, виберіть систему у вкладці **Інше**.
 
