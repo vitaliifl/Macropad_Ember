@@ -1020,6 +1020,12 @@ pub fn run() {
     let o = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_title("Macropad Ember").with_inner_size([1040.0, 640.0]).with_min_inner_size([940.0, 580.0]).with_icon(icon),
         centered: true,
+        // The bundle hides in the menu bar, but its window should behave like any other
+        #[cfg(target_os = "macos")]
+        event_loop_builder: Some(Box::new(|b| {
+            use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
+            b.with_activation_policy(ActivationPolicy::Regular).with_activate_ignoring_other_apps(true);
+        })),
         ..Default::default()
     };
     let r = eframe::run_native("Macropad Ember", o, Box::new(|cc| {
@@ -1039,8 +1045,6 @@ pub fn run() {
             v.widgets.inactive.weak_bg_fill = Color32::from_rgb(46, 49, 57);
             v.widgets.inactive.bg_fill = Color32::from_rgb(60, 64, 74);
         });
-        #[cfg(target_os = "macos")]
-        crate::win::show_in_dock();
         Ok(Box::new(App::new()))
     }));
     if let Err(e) = r { eprintln!("window: {e}"); }

@@ -1233,6 +1233,7 @@ dependencies = [
  "sha2",
  "tray-icon",
  "windows",
+ "winit",
  "winreg",
  "winresource",
 ]

@@ -189,16 +189,6 @@ impl Messages {
     }
 }
 
-/// The bundle hides in the menu bar, but its window should behave like any other
-pub fn show_in_dock() {
-    if let Some(mtm) = MainThreadMarker::new() {
-        let app = NSApplication::sharedApplication(mtm);
-        app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
-        #[allow(deprecated)] // the new one needs macOS 14
-        app.activateIgnoringOtherApps(true);
-    }
-}
-
 // ---- Programs
 
 static FRONT: Mutex<Option<String>> = Mutex::new(None);

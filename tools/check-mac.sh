@@ -39,6 +39,6 @@ ok "opening it again shows the window" 'pgrep -f "macropad9 --ui" >/dev/null'
 echo "--- update over itself"
 "$from/Contents/MacOS/macropad9" --install; echo "code $?"; sleep 6; running
 ok "one copy after an update" '[ "$(running | grep -vc -- --ui)" = 1 ]'
-log show --last 5m --style compact --predicate 'process == "macropad9" AND messageType >= error' 2>/dev/null | tail -15
 pkill -f "Contents/MacOS/macropad9"
+for f in "$HOME/Library/Logs/DiagnosticReports"/macropad9*; do [ -f "$f" ] && head -c 3000 "$f"; done
 exit $bad

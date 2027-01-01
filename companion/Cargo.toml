@@ -27,6 +27,7 @@ block2 = "0.6"
 objc2-foundation = "0.3"
 objc2-app-kit = "0.3"
 libc = "0.2"
+winit = { version = "0.30", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
