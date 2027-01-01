@@ -1,4 +1,4 @@
-//! USB connection. Windows lets the tray part and the settings window have the pad open together:
+//! USB connection. The system lets the tray part and the settings window have the pad open together:
 //! each gets a copy of every answer, so `ask` skips those that don't repeat its own question.
 use crate::i18n::tr;
 use crate::proto::{Msg, Pad};
@@ -8,7 +8,7 @@ pub struct Usb {
     dev: hidapi::HidDevice,
 }
 impl Usb {
-    pub fn open(api: &mut hidapi::HidApi) -> Option<Self> {
+    fn open(api: &mut hidapi::HidApi) -> Option<Self> {
         api.refresh_devices().ok()?;
         let info = api.device_list().find(|d| d.vendor_id() == 0xFEED && d.product_id() == 0x3909 && d.usage_page() == 0xFF60 && d.usage() == 0x61)?;
         info.open_device(api).ok().map(|dev| Self { dev })
@@ -25,6 +25,42 @@ impl Usb {
             Ok(_) => Ok(Some(m)),
             Err(e) => Err(e.to_string()),
         }
+    }
+}
+/// Looks for the pad
+#[derive(Default)]
+pub struct Finder {
+    #[cfg(not(target_os = "macos"))]
+    api: Option<hidapi::HidApi>,
+}
+#[cfg(not(target_os = "macos"))]
+impl Finder {
+    pub fn open(&mut self) -> Option<Usb> {
+        if self.api.is_none() { self.api = hidapi::HidApi::new().ok(); }
+        self.api.as_mut().and_then(Usb::open)
+    }
+}
+/// On a Mac each search runs the event loop of its thread. In the thread of the window that would be a loop inside a loop,
+/// and the window library stops the program then. So one thread does nothing but search.
+#[cfg(target_os = "macos")]
+impl Finder {
+    pub fn open(&mut self) -> Option<Usb> {
+        use std::sync::{mpsc::{channel, Sender}, Mutex, OnceLock};
+        static ASK: OnceLock<Mutex<Sender<Sender<Option<Usb>>>>> = OnceLock::new();
+        let ask = ASK.get_or_init(|| {
+            let (ask, asked) = channel::<Sender<Option<Usb>>>();
+            std::thread::spawn(move || {
+                let mut api = None;
+                for back in asked {
+                    if api.is_none() { api = hidapi::HidApi::new().ok(); }
+                    let _ = back.send(api.as_mut().and_then(Usb::open));
+                }
+            });
+            Mutex::new(ask)
+        });
+        let (back, found) = channel();
+        ask.lock().ok()?.send(back).ok()?;
+        found.recv().ok()?
     }
 }
 impl Pad for Usb {

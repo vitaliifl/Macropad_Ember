@@ -4,9 +4,9 @@
 #pragma once
 #define LINK_ID 0xD9
 #define LINK_PROTOCOL 2
-#define LINK_FIRMWARE 6 // goes up with every release
+#define LINK_FIRMWARE 7 // goes up with every release
 enum link_cmd {
-    LINK_HELLO = 0x01,  // -> [2] protocol, [3] layer count, [4] current layer, [5] effect count, [6..10] mode, h, s, v, speed, [11] light on, [12] firmware number, [13] Ukrainian
+    LINK_HELLO = 0x01,  // -> [2] protocol, [3] layer count, [4] current layer, [5] effect count, [6..10] mode, h, s, v, speed, [11] light on, [12] firmware number, [13] Ukrainian, [14] works as for a Mac, [15] chosen system
     LINK_LAYER = 0x02,  // [2] layer
     LINK_VOLUME = 0x03, // [2] percent, [3] muted
     LINK_TRACK = 0x04,  // [2] offset, [3] length, [4] total length, [5..] UTF-8
@@ -24,6 +24,9 @@ enum link_cmd {
     LINK_BOOTLOADER = 0x10, // [2..5] "BOOT": restart as the RPI-RP2 drive
     LINK_IDLE_GET = 0x11,   // -> struct idle from [2], numbers with the high byte first
     LINK_IDLE_SET = 0x12,   // the same, kept after power-off
+    LINK_HOST = 0x13,       // [2] the companion runs on: 1 Windows, 2 macOS, [3] natural scrolling. Until it says goodbye
+    LINK_SYSTEM = 0x14,     // [2] 0 find out by itself, 1 Windows, 2 macOS. Kept after power-off
     LINK_EVENT_ACTION = 0x81,
+    LINK_EVENT_OPEN = 0x82, // [2] 0 calculator, 1 files, 2 mail, 3 browser: keys that macOS doesn't know
 };
 #define LINK_TIMEOUT 6000 // ms without a message: the companion is gone

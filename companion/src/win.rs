@@ -4,13 +4,13 @@ use crate::i18n::tr;
 use std::os::windows::ffi::OsStrExt;
 use windows::core::{Interface, BOOL, PCWSTR, PWSTR};
 use windows::Media::Control::{GlobalSystemMediaTransportControlsSessionManager as Sessions, GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status};
-use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, HWND, LPARAM, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{WPARAM, CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, HWND, LPARAM, WAIT_OBJECT_0};
 use windows::Win32::Media::Audio::{eConsole, eRender, Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator, MMDeviceEnumerator};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, IPersistFile, CLSCTX_ALL, COINIT_MULTITHREADED};
-use windows::Win32::System::Threading::{CreateEventW, CreateMutexW, OpenMutexW, OpenProcess, QueryFullProcessImageNameW, ResetEvent, SetEvent, WaitForSingleObject, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, SYNCHRONIZATION_SYNCHRONIZE};
+use windows::Win32::System::Threading::{GetCurrentThreadId, CreateEventW, CreateMutexW, OpenMutexW, OpenProcess, QueryFullProcessImageNameW, ResetEvent, SetEvent, WaitForSingleObject, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, SYNCHRONIZATION_SYNCHRONIZE};
 use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VIRTUAL_KEY, VK_RETURN};
 use windows::Win32::UI::Shell::{IShellLinkW, ShellExecuteW, ShellLink};
-use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible, SW_SHOWNORMAL};
+use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, EnumWindows, GetMessageW, PostThreadMessageW, TranslateMessage, MSG, WM_APP, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible, SW_SHOWNORMAL};
 
 fn wide(s: &str) -> Vec<u16> {
     std::ffi::OsStr::new(s).encode_wide().chain([0]).collect()
@@ -100,6 +100,34 @@ pub fn only_instance() -> bool {
         }
     }
 }
+// ---- Messages of the main thread
+use crate::tray::Tell;
+static MAIN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+pub fn tell_main(what: Tell) {
+    unsafe { let _ = PostThreadMessageW(MAIN.load(std::sync::atomic::Ordering::Relaxed), WM_APP + 1 + what as u32, WPARAM(0), LPARAM(0)); }
+}
+pub struct Messages;
+impl Messages {
+    pub fn new() -> Self {
+        MAIN.store(unsafe { GetCurrentThreadId() }, std::sync::atomic::Ordering::Relaxed);
+        Self
+    }
+    /// Waits for one. Some(None) means nothing for us, None is the end.
+    pub fn next(&mut self) -> Option<Option<Tell>> {
+        let mut m = MSG::default();
+        if unsafe { GetMessageW(&mut m, None, 0, 0) }.0 <= 0 { return None; }
+        for t in [Tell::Quit, Tell::NewVersion, Tell::Rename] {
+            if m.message == WM_APP + 1 + t as u32 { return if t == Tell::Quit { None } else { Some(Some(t)) }; }
+        }
+        unsafe {
+            let _ = TranslateMessage(&m);
+            DispatchMessageW(&m);
+        }
+        Some(None)
+    }
+}
+pub const HOST: u8 = 1;
+pub fn natural_scroll() -> bool { false }
 pub fn com() {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);

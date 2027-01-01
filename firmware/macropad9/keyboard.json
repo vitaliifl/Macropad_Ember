@@ -200,7 +200,7 @@
   "usb": {
     "vid": "0xFEED",
     "pid": "0x3909",
-    "device_version": "1.6.0"
+    "device_version": "1.7.0"
   },
   "layouts": {
     "LAYOUT": {

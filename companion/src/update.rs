@@ -16,10 +16,18 @@ pub struct Release {
     app_sha256: String,
     pub firmware: u8,
     firmware_sha256: String,
+    /// Empty in releases without a program for the Mac
+    #[serde(default)]
+    mac_sha256: String,
 }
 fn hex(b: &[u8]) -> String { b.iter().map(|b| format!("{b:02x}")).collect() }
 fn unhex(s: &str) -> Vec<u8> { (0..s.len() / 2).filter_map(|i| u8::from_str_radix(s.get(i * 2..i * 2 + 2)?, 16).ok()).collect() }
-fn numbers(v: &str) -> Vec<u32> { v.split('.').map(|n| n.parse().unwrap_or(0)).collect() }
+/// A candidate such as 1.3.0-rc.1 comes before 1.3.0
+fn numbers(v: &str) -> (Vec<u32>, bool) {
+    let (n, tail) = v.split_once('-').map_or((v, false), |(n, _)| (n, true));
+    (n.split('.').map(|n| n.parse().unwrap_or(0)).collect(), !tail)
+}
+pub fn newer(a: &str, than: &str) -> bool { numbers(a) > numbers(than) }
 
 pub fn open(json: &[u8], sig: &str, key: &str) -> Option<Release> {
     let key = ed25519_compact::PublicKey::from_slice(&unhex(key.trim())).ok()?;
@@ -30,7 +38,7 @@ pub fn open(json: &[u8], sig: &str, key: &str) -> Option<Release> {
     r.app.bytes().all(|c| c.is_ascii_digit() || c == b'.').then_some(r)
 }
 impl Release {
-    pub fn newer_app(&self) -> bool { numbers(&self.app) > numbers(VERSION) }
+    pub fn newer_app(&self) -> bool { newer(&self.app, VERSION) && (!cfg!(target_os = "macos") || !self.mac_sha256.is_empty()) }
     fn file(&self, name: &str, sha: &str) -> Result<Vec<u8>, String> {
         let b = get(&format!("{REPO}/releases/download/v{}/{name}", self.app), 64 << 20)?;
         if hex(&Sha256::digest(&b)) != sha.to_lowercase() { return Err(tr("завантажений файл пошкоджено").into()); }
@@ -39,12 +47,15 @@ impl Release {
     pub fn firmware_file(&self) -> Result<Vec<u8>, String> { self.file("MacropadEmber.uf2", &self.firmware_sha256) }
     /// Saves the new program next to other temporary files
     pub fn app_file(&self) -> Result<PathBuf, String> {
-        let b = self.file("MacropadEmber.exe", &self.app_sha256)?;
+        let mac = cfg!(target_os = "macos");
+        let b = if mac { self.file("MacropadEmber-mac.zip", &self.mac_sha256)? } else { self.file("MacropadEmber.exe", &self.app_sha256)? };
         let d = std::env::temp_dir().join(format!("MacropadEmber-{}", std::process::id()));
         std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-        let p = d.join("MacropadEmber.exe");
+        let p = d.join(if mac { "MacropadEmber-mac.zip" } else { "MacropadEmber.exe" });
         std::fs::write(&p, b).map_err(|e| e.to_string())?;
-        Ok(p)
+        if !mac { return Ok(p); }
+        let s = std::process::Command::new("/usr/bin/ditto").args(["-x", "-k"]).arg(&p).arg(&d).status().map_err(|e| e.to_string())?;
+        if s.success() { Ok(d.join("Macropad Ember.app/Contents/MacOS/macropad9")) } else { Err(tr("завантажений файл пошкоджено").into()) }
     }
 }
 pub fn check() -> Result<Release, String> {

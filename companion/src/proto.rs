@@ -29,6 +29,10 @@ pub struct Hello {
     pub protocol: u8,
     pub layers: u8,
     pub light: Light,
+    /// The pad sends keys as a Mac has them
+    pub mac: bool,
+    /// 0 finds the system out by itself, 1 Windows, 2 macOS
+    pub system: u8,
 }
 
 /// What the pad does while nobody touches it. Seconds, 0 = never.
@@ -163,8 +167,15 @@ pub fn parse_idle(m: &Msg) -> Idle {
 }
 pub fn bye() -> Msg { msg(&[LINK, 0x0A]) }
 pub fn parse_hello(m: &Msg) -> Hello {
-    Hello { firmware: m[12], protocol: m[2], layers: m[3], light: Light { mode: m[6], hue: m[7], sat: m[8], val: m[9], speed: m[10] } }
+    Hello { firmware: m[12], protocol: m[2], layers: m[3], light: Light { mode: m[6], hue: m[7], sat: m[8], val: m[9], speed: m[10] }, mac: m[14] == 1 && m[12] >= 7, system: if m[12] >= 7 { m[15] } else { 0 } }
 }
+/// Which system the companion runs on: 1 Windows, 2 macOS
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+pub fn host(system: u8, natural_scroll: bool) -> Msg { msg(&[LINK, 0x13, system, natural_scroll as u8]) }
+pub fn system(n: u8) -> Msg { msg(&[LINK, 0x14, n]) }
+/// A key that only the computer can turn into something
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn open_event(m: &[u8]) -> Option<u8> { (m.len() >= 3 && m[0] == LINK && m[1] == 0x82).then_some(m[2]) }
 /// Number of the action whose key was pressed
 pub fn action_event(m: &[u8]) -> Option<usize> {
     (m.len() >= 3 && m[0] == LINK && m[1] == 0x81).then_some(m[2] as usize)

@@ -1,4 +1,5 @@
 # Builds, signs and publishes the version written in companion/Cargo.toml.
+# A version like 1.3.0-rc.1 becomes a pre-release, which programs never offer as an update.
 # Actions > Release > Run workflow. Needs the secret RELEASE_KEY.
 name: Release
 on:
@@ -42,15 +43,30 @@ jobs:
         env: { RUSTFLAGS: -C target-feature=+crt-static }
       - uses: actions/upload-artifact@v4
         with: { name: companion, path: companion/target/release/macropad9.exe }
+  mac:
+    needs: ready
+    if: ${{ !inputs.check_only }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: tools/build-mac.sh dist
+      - run: tools/check-mac.sh dist/MacropadEmber-mac.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: dist/MacropadEmber-mac.zip }
   publish:
-    needs: [firmware, companion]
+    needs: [firmware, companion, mac]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: built }
       - run: python3 -m pip install --break-system-packages --ignore-installed cryptography
-      - run: python3 tools/release.py --exe built/companion/macropad9.exe --uf2 built/firmware/MacropadEmber.uf2 --out dist
+      - run: python3 tools/release.py --exe built/companion/macropad9.exe --mac built/mac/MacropadEmber-mac.zip --uf2 built/firmware/MacropadEmber.uf2 --out dist
         env: { RELEASE_KEY: "${{ secrets.RELEASE_KEY }}" }
-      - run: gh release create "v$(sed -n 's/^version = "\(.*\)"/\1/p' companion/Cargo.toml | head -1)" dist/* --target "$GITHUB_SHA" --generate-notes
+      - run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' companion/Cargo.toml | head -1)
+          notes=(--generate-notes); [ -f "docs/releases/$v.md" ] && notes=(--notes-file "docs/releases/$v.md")
+          case "$v" in *-*) kind=(--prerelease --latest=false);; *) kind=(--latest);; esac
+          gh release create "v$v" dist/* --target "$GITHUB_SHA" --title "v$v" "${notes[@]}" "${kind[@]}"
         env: { GH_TOKEN: "${{ github.token }}" }

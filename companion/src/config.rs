@@ -51,7 +51,7 @@ pub struct Config {
     pub show_volume: bool,
     pub show_track: bool,
     pub actions: Vec<Action>,
-    /// "uk", "en" or "" for the language of Windows
+    /// "uk", "en" or "" for the language of the system
     pub lang: String,
     pub check_updates: bool,
     /// What the pad had last time, for the same purpose as `backup`
@@ -65,6 +65,9 @@ impl Default for Config {
         let rule = |exe: &str, layer| Rule { exe: exe.into(), layer, light: None };
         Self {
             layers: vec![Layer::default(); LAYERS],
+            #[cfg(target_os = "macos")]
+            rules: [("Autodesk Fusion", 1), ("Autodesk Fusion 360", 1), ("PrusaSlicer", 4), ("ElegooSlicer", 4), ("OrcaSlicer", 4), ("Safari", 5), ("Google Chrome", 5), ("Firefox", 5), ("Microsoft Edge", 5)].map(|(n, l)| rule(n, l)).into(),
+            #[cfg(not(target_os = "macos"))]
             rules: vec![
                 rule("Fusion360.exe", 1),
                 rule("prusa-slicer.exe", 4),
@@ -130,6 +133,8 @@ impl Config {
     }
 }
 pub fn path() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    if let Some(h) = std::env::var_os("HOME") { return PathBuf::from(h).join("Library/Application Support/Macropad Ember/config.json"); }
     let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     base.join("Macropad9").join("config.json")
 }
