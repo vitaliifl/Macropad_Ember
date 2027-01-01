@@ -1022,7 +1022,7 @@ pub fn run() {
         centered: true,
         ..Default::default()
     };
-    let _ = eframe::run_native("Macropad Ember", o, Box::new(|cc| {
+    let r = eframe::run_native("Macropad Ember", o, Box::new(|cc| {
         cc.egui_ctx.set_theme(egui::Theme::Dark);
         cc.egui_ctx.all_styles_mut(|s| {
             for (_, f) in s.text_styles.iter_mut() { f.size = f.size.max(14.5); }
@@ -1043,6 +1043,7 @@ pub fn run() {
         crate::win::show_in_dock();
         Ok(Box::new(App::new()))
     }));
+    if let Err(e) = r { eprintln!("window: {e}"); }
 }
 
 #[cfg(not(windows))]
