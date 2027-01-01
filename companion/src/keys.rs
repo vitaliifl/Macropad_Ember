@@ -9,6 +9,32 @@ pub const WIN: u16 = 0x0800;
 pub const ACT: u16 = 0x7E07;
 pub const HOLD_SETUP: u16 = 0x4000 | (SETUP_LAYER as u16) << 8;
 
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+/// The pad works for a Mac now: Ctrl and Win of a code are sent as Cmd and Ctrl, see osmap.h
+static MAC: AtomicBool = AtomicBool::new(cfg!(target_os = "macos"));
+pub fn mac() -> bool { MAC.load(Relaxed) }
+pub fn set_mac(on: bool) { MAC.store(on, Relaxed); }
+const RIGHT: u16 = 0x1000;
+/// Codes that osmap.h turns into something else than the same keys with Cmd
+pub const MAC_ONLY: &[(u16, &str, &str)] = &[
+    (WIN | 7, "Показати робочий стіл", "Стіл"), (WIN | 15, "Заблокувати екран", "Замок"), (WIN | 25, "Пошук Spotlight", "Пошук#mac"), (WIN | 8, "Пошук у Finder", "Теки"),
+    (WIN | SHIFT | 22, "Знімок ділянки екрана", "Знімок"), (CTRL | 28, "Повторити скасоване", "Повтор"), (ALT | 0x50, "Сторінка назад", "Назад#back"), (ALT | 0x4F, "Сторінка вперед", "Вперед"),
+];
+const MAC_SAME: [u16; 2] = [CTRL | 0x2B, CTRL | SHIFT | 0x2B]; // Ctrl + Tab is Ctrl + Tab there too
+/// Names of the modifiers, for the bits of a code
+pub fn mods() -> [(u16, &'static str); 4] {
+    if mac() { [(WIN, "Ctrl"), (ALT, "Option"), (SHIFT, "Shift"), (CTRL, "Cmd")] } else { [(CTRL, "Ctrl"), (SHIFT, "Shift"), (ALT, "Alt"), (WIN, "Win")] }
+}
+/// Bits for what is held on this computer's keyboard
+pub fn pressed(ctrl: bool, cmd: bool) -> u16 {
+    if mac() { (if ctrl { WIN } else { 0 }) | if cmd { CTRL } else { 0 } } else if ctrl { CTRL } else { 0 }
+}
+/// The code for exactly these keys. On a Mac a right-hand modifier keeps the pad from looking the shortcut up in its table.
+pub fn shortcut(kc: u16) -> u16 {
+    let plain = if kc < 0x2000 { kc & !RIGHT } else { kc };
+    if mac() && (MAC_SAME.contains(&plain) || MAC_ONLY.iter().any(|(k, ..)| *k == plain)) { plain | RIGHT } else { plain }
+}
+
 pub const LAYER_NAMES: [&str; 8] = ["Медіа", "Fusion 360", "F13-F21", "Налаштування", "Слайсер", "Браузер", "Шар 6", "Шар 7"];
 
 pub const MEDIA: &[(u16, &str, &str)] = &[
@@ -40,9 +66,12 @@ pub fn basic() -> Vec<(u16, String)> {
         (0x4B, "PgUp"), (0x4E, "PgDn"), (0x50, "Вліво"), (0x4F, "Вправо"), (0x52, "Вгору"), (0x51, "Вниз"), (0x2D, "-"), (0x2E, "="), (0x2F, "["), (0x30, "]"), (0x31, "\\"),
         (0x33, ";"), (0x34, "'"), (0x35, "`"), (0x36, ","), (0x37, "."), (0x38, "/"), (0x46, "PrtSc"), (0x48, "Pause"), (0x65, "Меню"),
         (0x57, "Num +"), (0x56, "Num -"), (0x55, "Num *"), (0x54, "Num /"),
-        (0xE0, "Ctrl"), (0xE1, "Shift"), (0xE2, "Alt"), (0xE3, "Win"),
-    ] {
+            ] {
         v.push((k, tr(n).into()));
+    }
+    let m = mods();
+    for (k, bit) in [(0xE0, CTRL), (0xE1, SHIFT), (0xE2, ALT), (0xE3, WIN)] {
+        v.push((k, m.iter().find(|(b, _)| *b == bit).map_or("", |(_, n)| n).into()));
     }
     v
 }
@@ -56,6 +85,10 @@ pub fn describe(kc: u16, cfg: &Config) -> String {
     }
     if let Some((_, n, _)) = MEDIA.iter().chain(MOUSE).chain(PAD).find(|(k, ..)| *k == kc) {
         return tr(n).into();
+    }
+    if mac() {
+        if let Some((_, n, _)) = MAC_ONLY.iter().find(|(k, ..)| *k == kc) { return tr(n).into(); }
+        if MAC_SAME.contains(&kc) { return if kc & SHIFT != 0 { "Ctrl + Shift + Tab" } else { "Ctrl + Tab" }.into(); }
     }
     if let Some(i) = action_index(kc) {
         return match &cfg.actions[i] {
@@ -72,7 +105,7 @@ pub fn describe(kc: u16, cfg: &Config) -> String {
         let name = basic().into_iter().find(|(k, _)| *k == kc & 0xFF).map(|(_, n)| n);
         if let Some(n) = name {
             let mut s = String::new();
-            for (bit, m) in [(CTRL, "Ctrl"), (SHIFT, "Shift"), (ALT, "Alt"), (WIN, "Win")] {
+            for (bit, m) in mods() {
                 if kc & bit != 0 {
                     s += m;
                     s += " + ";
@@ -92,6 +125,9 @@ pub fn auto_label(kc: u16, layer: usize) -> String {
         (WIN | 15, "Замок"), (WIN | 7, "Стіл"), (WIN | 25, "Буфер"), (WIN | 8, "Теки"), (WIN | SHIFT | 22, "Знімок"), (ALT | 0x50, "Назад#back"), (ALT | 0x4F, "Вперед"), (0x3E, "Онови"), (CTRL | 23, "Нова"), (CTRL | 26, "Закрий"),
         (CTRL | SHIFT | 23, "Поверни"), (CTRL | SHIFT | 0x2B, "Вкл <"), (CTRL | 0x2B, "Вкл >"), (CTRL | 15, "Адреса"), (CTRL | 9, "Пошук"),
     ];
+    if mac() {
+        if let Some((_, _, n)) = MAC_ONLY.iter().find(|(k, ..)| *k == kc) { return tr(n).into(); }
+    }
     let own = match layer { 1 => CAD, 4 => SLICER, _ => &[] };
     if let Some((_, n)) = own.iter().chain(COMMON).find(|(k, _)| *k == kc) {
         return tr(n).into();
@@ -102,7 +138,7 @@ pub fn auto_label(kc: u16, layer: usize) -> String {
     if kc <= 1 { return "-".into(); }
     if action_index(kc).is_some() { return tr("Дія").into(); }
     if kc < 0x2000 {
-        let m: String = [(CTRL, 'C'), (SHIFT, 'S'), (ALT, 'A'), (WIN, 'G')].iter().filter(|(b, _)| kc & b != 0).map(|(_, c)| *c).collect();
+        let m: String = (if mac() { [(WIN, '^'), (SHIFT, 'S'), (ALT, 'O'), (CTRL, 'C')] } else { [(CTRL, 'C'), (SHIFT, 'S'), (ALT, 'A'), (WIN, 'G')] }).iter().filter(|(b, _)| kc & b != 0).map(|(_, c)| *c).collect();
         let n = basic().into_iter().find(|(k, _)| *k == kc & 0xFF).map(|(_, n)| n).unwrap_or("*".into());
         return if m.is_empty() { n } else { format!("{m}+{n}") };
     }

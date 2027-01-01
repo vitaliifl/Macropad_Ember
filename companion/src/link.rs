@@ -1,4 +1,4 @@
-//! USB connection. Windows lets the tray part and the settings window have the pad open together:
+//! USB connection. The system lets the tray part and the settings window have the pad open together:
 //! each gets a copy of every answer, so `ask` skips those that don't repeat its own question.
 use crate::i18n::tr;
 use crate::proto::{Msg, Pad};

@@ -37,8 +37,31 @@ fn settings() {
     let d = Config { backup: Some(ui::factory()), ..Default::default() };
     assert_eq!(Config::parse(&serde_json::to_string(&d).unwrap()).unwrap(), d);
 }
+/// Names depend on the system that the pad works for, so the two don't run at once
+static NAMES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+#[test]
+fn mac_names() {
+    let _one = NAMES.lock();
+    i18n::choose("uk");
+    keys::set_mac(true);
+    let c = Config::default();
+    assert_eq!(keys::describe(0x0106, &c), "Cmd + C");
+    assert_eq!(keys::describe(0x0806, &c), "Ctrl + C");
+    assert_eq!(keys::describe(0x0807, &c), "Показати робочий стіл");
+    assert_eq!(keys::describe(0x1807, &c), "Ctrl + D"); // the same keys, but really these
+    assert_eq!(keys::describe(0x012B, &c), "Ctrl + Tab");
+    assert_eq!(keys::describe(0x112B, &c), "Cmd + Tab");
+    assert_eq!(keys::shortcut(keys::pressed(true, false) | 7), 0x1807);
+    assert_eq!(keys::shortcut(keys::pressed(false, true) | 6), 0x0106);
+    assert_eq!((keys::auto_label(0x0819, 0), keys::auto_label(0x010E, 0)), ("Пошук".into(), "C+K".into()));
+    keys::set_mac(false);
+    assert_eq!(keys::shortcut(0x1807), 0x0807);
+}
 #[test]
 fn names() {
+    let _one = NAMES.lock();
+    i18n::choose("uk");
+    keys::set_mac(false);
     let c = Config::default();
     assert_eq!(keys::describe(0x0A16, &c), "Shift + Win + S");
     assert_eq!(keys::describe(0x43A8, &c), "Вимкнути звук (утримати: налаштування)");
@@ -73,7 +96,7 @@ fn idle_round_trip() { assert_eq!(proto::parse_idle(&proto::set_idle(&IDLE)), ID
 /// Every Ukrainian text of the program has an English one, and no English text is left unused
 #[test]
 fn translated() {
-    let src = [include_str!("ui.rs"), include_str!("win.rs"), include_str!("link.rs"), include_str!("tray.rs"), include_str!("keys.rs"), include_str!("update.rs")].concat();
+    let src = [include_str!("ui.rs"), include_str!("win.rs"), include_str!("link.rs"), include_str!("tray.rs"), include_str!("keys.rs"), include_str!("update.rs"), include_str!("mac.rs")].concat();
     let mut texts = vec![];
     for line in src.lines().filter(|l| !l.trim_start().starts_with("//")) {
         let parts: Vec<&str> = line.split('"').collect();
@@ -151,4 +174,15 @@ fn flashing() {
     assert!(run("d", 5, None, 2, &file).0.is_err());
     let (r, w, got) = run("e", 6, None, 0, &file[..700]);
     assert!(r.is_err() && w.is_none() && got.is_empty());
+}
+
+#[test]
+fn candidates() {
+    assert!(update::newer("1.3.0", "1.3.0-rc.1") && update::newer("1.3.1", "1.3.0") && update::newer("1.10.0", "1.9.9"));
+    assert!(!update::newer("1.2.0", "1.3.0-rc.1") && !update::newer("1.3.0", "1.3.0") && !update::newer("1.3.0-rc.1", "1.3.0"));
+}
+/// Writes the icon for the Mac bundle: M9_ICON=file cargo test icon_file
+#[test]
+fn icon_file() {
+    if let Some(f) = std::env::var_os("M9_ICON") { std::fs::write(f, crate::icon(824)).unwrap(); }
 }

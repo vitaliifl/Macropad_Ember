@@ -2,14 +2,17 @@
 mod config;
 mod i18n;
 mod keys;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod link;
 mod proto;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod tray;
 mod ui;
 mod update;
 #[cfg(windows)]
+mod win;
+#[cfg(target_os = "macos")]
+#[path = "mac.rs"]
 mod win;
 #[cfg(test)]
 mod tests;
@@ -42,7 +45,7 @@ pub fn icon(n: usize) -> Vec<u8> {
 
 fn main() {
     i18n::choose(&config::Config::load().lang);
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         let arg = std::env::args().nth(1).unwrap_or_default();
         if arg == "--install" {

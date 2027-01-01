@@ -32,10 +32,10 @@ enum Kind { Key, Media, Mouse, Action, Pad }
 #[derive(Default)]
 struct Job { now: &'static str, end: Option<Result<Done, String>> }
 enum Done { Checked(Release), App, Pad }
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 #[derive(Default)]
 struct Desk { api: Option<hidapi::HidApi> }
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 impl update::Rig for Desk {
     fn drives(&mut self) -> Vec<std::path::PathBuf> { crate::win::pico_drives() }
     fn pad(&mut self) -> Option<Box<dyn Pad>> {
@@ -44,11 +44,13 @@ impl update::Rig for Desk {
     }
     fn wait(&mut self) { std::thread::sleep(Duration::from_millis(250)); }
 }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 use demo::Desk;
 
 pub struct App {
     firmware: u8,
+    /// How the pad finds the system out: 0 by itself, 1 Windows, 2 macOS
+    system: u8,
     idle: Idle,
     release: Option<Release>,
     job: Option<Arc<Mutex<Job>>>,
@@ -59,7 +61,7 @@ pub struct App {
     stamp: Option<SystemTime>,
     save_at: Option<Instant>,
     pad: Option<Box<dyn Pad>>,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     api: Option<hidapi::HidApi>,
     try_at: Instant,
     map: Keymap,
@@ -126,15 +128,15 @@ pub fn from_v4(mut m: Keymap) -> Keymap {
 impl App {
     pub fn new() -> Self {
         Self {
-            firmware: 0, idle: Idle::default(), release: None, job: None, flash: false, quiet: true,
+            firmware: 0, system: 0, idle: Idle::default(), release: None, job: None, flash: false, quiet: true,
             cfg: Config::load(), stamp: None, save_at: None, pad: None,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             api: None,
             try_at: Instant::now(), map: factory(), offer_backup: false, tab: Tab::Keys, layer: 0, sel: Sel::Key(0), tap: 0, kind: Kind::Media, capture: false, win_mod: false,
             light: Light::default(), light_shown: false, programs: vec![], note: None,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             autostart: crate::win::autostart(),
-            #[cfg(not(windows))]
+            #[cfg(not(any(windows, target_os = "macos")))]
             autostart: false,
         }
         .started()
@@ -155,14 +157,16 @@ impl App {
             Err(e) => self.say(format!("{}: {e}", tr("Не вдалося зберегти налаштування")), false),
         }
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     fn find(&mut self) -> Option<Box<dyn Pad>> {
+        #[cfg(target_os = "macos")]
+        if std::env::var_os("M9_DEMO").is_some() { return Some(Box::new(demo::Demo(factory()))); }
         if self.api.is_none() {
             self.api = hidapi::HidApi::new().ok();
         }
         self.api.as_mut().and_then(crate::link::Usb::open).map(|u| Box::new(u) as _)
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     fn find(&mut self) -> Option<Box<dyn Pad>> {
         std::env::var_os("M9_DEMO").map(|_| Box::new(crate::ui::demo::Demo(factory())) as _)
     }
@@ -173,8 +177,9 @@ impl App {
         }
         self.try_at = Instant::now() + Duration::from_millis(2500);
         if let Some(p) = &mut self.pad {
-            if p.ask(&proto::hello(), 2).is_err() {
-                self.pad = None;
+            match p.ask(&proto::hello(), 2).map(|m| proto::parse_hello(&m)) {
+                Ok(h) => keys::set_mac(h.mac),
+                Err(_) => self.pad = None,
             }
             return;
         }
@@ -191,6 +196,8 @@ impl App {
                 self.light = h.light;
                 self.idle = idle;
                 self.firmware = h.firmware;
+                self.system = h.system;
+                keys::set_mac(h.mac);
                 self.offer_backup = m == factory() && self.cfg.backup.as_ref().is_some_and(|b| *b != m);
                 self.map = m;
                 self.pad = Some(p);
@@ -311,7 +318,7 @@ impl App {
     }
     fn kind_of(kc: u16) -> Kind {
         let has = |t: &[(u16, &str, &str)]| t.iter().any(|(k, ..)| *k == kc);
-        if has(MEDIA) { Kind::Media } else if has(MOUSE) { Kind::Mouse } else if has(PAD) { Kind::Pad } else if keys::action_index(kc).is_some() { Kind::Action } else { Kind::Key }
+        if has(MEDIA) || (keys::mac() && has(keys::MAC_ONLY)) { Kind::Media } else if has(MOUSE) { Kind::Mouse } else if has(PAD) { Kind::Pad } else if keys::action_index(kc).is_some() { Kind::Action } else { Kind::Key }
     }
     fn select(&mut self, s: Sel) {
         if self.sel != s { self.tap = 0; }
@@ -538,7 +545,7 @@ impl App {
             });
             hint(ui, tr("До 7 літер. Порожньо: підпише сам макропад."));
         } else if self.sel == Sel::Press && self.tap == 0 {
-            hint(ui, tr("Утримання завжди відкриває налаштування на макропаді, тому сюди можна лише просту клавішу без Ctrl, Shift, Alt чи Win."));
+            hint(ui, tr("Утримання завжди відкриває налаштування на макропаді, тому сюди можна лише просту клавішу, без сполучень."));
         }
         ui.separator();
         let press = self.sel == Sel::Press && self.tap == 0;
@@ -552,7 +559,10 @@ impl App {
         ui.add_space(6.0);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match self.kind {
             Kind::Key => self.pick_key(ui, press),
-            Kind::Media => self.pick_list(ui, MEDIA),
+            Kind::Media => {
+                self.pick_list(ui, MEDIA);
+                if keys::mac() { ui.add_space(6.0); self.pick_list(ui, keys::MAC_ONLY); }
+            }
             Kind::Mouse => self.pick_list(ui, MOUSE),
             Kind::Pad => self.pick_list(ui, PAD),
             Kind::Action => self.pick_action(ui),
@@ -573,18 +583,18 @@ impl App {
             let t = if self.capture { tr("Натисніть потрібне сполучення…") } else { tr("Записати з клавіатури") };
             if chip(ui, self.capture, t) { self.capture = !self.capture; }
             if self.capture {
-                hint(ui, tr("Win тут не ловиться, позначте його нижче."));
+                if !cfg!(target_os = "macos") { hint(ui, tr("Win тут не ловиться, позначте його нижче.")); }
                 let got = ui.input_mut(|i| {
                     let mut got = None;
                     i.events.retain(|e| match e {
                         egui::Event::Key { key, physical_key, pressed: true, repeat: false, modifiers, .. } => {
                             if let Some(h) = hid(physical_key.unwrap_or(*key)) {
-                                got = Some(h | if modifiers.ctrl { CTRL } else { 0 } | if modifiers.shift { SHIFT } else { 0 } | if modifiers.alt { ALT } else { 0 });
+                                got = Some(h | keys::pressed(modifiers.ctrl, modifiers.mac_cmd) | if modifiers.shift { SHIFT } else { 0 } | if modifiers.alt { ALT } else { 0 });
                             }
                             false
                         }
                         egui::Event::Text(_) | egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_) => {
-                            // Windows turns these three into commands before the key itself arrives
+                            // The system turns these three into commands before the key itself arrives
                             match e {
                                 egui::Event::Copy => got = Some(CTRL | 6),
                                 egui::Event::Cut => got = Some(CTRL | 27),
@@ -599,15 +609,15 @@ impl App {
                 });
                 if let Some(k) = got {
                     self.capture = false;
-                    self.assign(k | if self.win_mod { WIN } else { 0 });
+                    self.assign(keys::shortcut(k | if self.win_mod { WIN } else { 0 }));
                 }
             }
             ui.horizontal(|ui| {
-                for (b, n) in [(CTRL, "Ctrl"), (SHIFT, "Shift"), (ALT, "Alt"), (WIN, "Win")] {
+                for (b, n) in keys::mods() {
                     if chip(ui, mods & b != 0 || (b == WIN && self.win_mod), n) {
                         mods ^= b;
                         self.win_mod = mods & WIN != 0;
-                        if base > 1 { self.assign(mods | base); }
+                        if base > 1 { self.assign(keys::shortcut(mods | base)); }
                     }
                 }
             });
@@ -616,7 +626,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(5.0, 5.0);
             for (k, n) in keys::basic() {
-                if chip(ui, base == k, &n) { self.assign(if press { k } else { mods | k }); }
+                if chip(ui, base == k, &n) { self.assign(if press { k } else { keys::shortcut(mods | k) }); }
             }
         });
     }
@@ -647,18 +657,18 @@ impl App {
             Action::None => {}
             Action::Run { path, args } => {
                 ui.label(tr("Програма"));
-                changed |= ui.add(egui::TextEdit::singleline(path).hint_text(r"C:\Program Files\…\program.exe").desired_width(w)).changed();
-                #[cfg(windows)]
+                changed |= ui.add(egui::TextEdit::singleline(path).hint_text(if cfg!(target_os = "macos") { "/Applications/Program.app" } else { r"C:\Program Files\…\program.exe" }).desired_width(w)).changed();
+                #[cfg(any(windows, target_os = "macos"))]
                 if ui.button(tr("Вибрати файл…")).clicked() {
-                    if let Some(f) = rfd::FileDialog::new().add_filter(tr("Програми"), &["exe", "lnk", "bat", "cmd"]).pick_file() { *path = f.display().to_string(); changed = true; }
+                    if let Some(f) = rfd::FileDialog::new().add_filter(tr("Програми"), if cfg!(target_os = "macos") { &["app", "command", "sh"][..] } else { &["exe", "lnk", "bat", "cmd"][..] }).pick_file() { *path = f.display().to_string(); changed = true; }
                 }
                 ui.label(tr("Параметри, якщо треба"));
                 changed |= ui.add(egui::TextEdit::singleline(args).desired_width(w)).changed();
             }
             Action::Open { target } => {
                 ui.label(tr("Тека, файл або адреса"));
-                changed |= ui.add(egui::TextEdit::singleline(target).hint_text(tr("D:\\Проєкти або https://…")).desired_width(w)).changed();
-                #[cfg(windows)]
+                changed |= ui.add(egui::TextEdit::singleline(target).hint_text(if cfg!(target_os = "macos") { tr("~/Проєкти або https://…") } else { tr("D:\\Проєкти або https://…") }).desired_width(w)).changed();
+                #[cfg(any(windows, target_os = "macos"))]
                 ui.horizontal(|ui| {
                     if ui.button(tr("Тека…")).clicked() { if let Some(f) = rfd::FileDialog::new().pick_folder() { *target = f.display().to_string(); changed = true; } }
                     if ui.button(tr("Файл…")).clicked() { if let Some(f) = rfd::FileDialog::new().pick_file() { *target = f.display().to_string(); changed = true; } }
@@ -668,6 +678,7 @@ impl App {
                 ui.label(tr("Текст, який надрукує макропад"));
                 changed |= ui.add(egui::TextEdit::multiline(text).desired_rows(4).desired_width(w)).changed();
                 hint(ui, tr("Працює за будь-якої розкладки. Паролі сюди не пишіть: файл налаштувань не зашифрований."));
+                if cfg!(target_os = "macos") { hint(ui, tr("Щоб друкувати, дозвольте Macropad Ember у параметрах Mac: «Приватність і безпека», «Доступність».")); }
             }
         }
         if changed { self.touch(); }
@@ -695,7 +706,7 @@ impl App {
                 }
             });
             if b.response.clicked() {
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "macos"))]
                 { self.programs = crate::win::open_programs(); }
                 self.programs.retain(|e| self.cfg.rule_for(e).is_none());
             }
@@ -708,7 +719,7 @@ impl App {
                 card(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut r.exe).hint_text("program.exe").desired_width(240.0));
+                        ui.add(egui::TextEdit::singleline(&mut r.exe).hint_text(if cfg!(target_os = "macos") { "Safari" } else { "program.exe" }).desired_width(240.0));
                         ui.label(tr("шар"));
                         self.layer_box(ui, ("rule", i), &mut r.layer);
                         let mut own = r.light.is_some();
@@ -832,7 +843,7 @@ impl App {
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 head(ui, tr("Мова"));
-                for (l, n) in [("", tr("Як у Windows")), ("uk", "Українська"), ("en", "English")] {
+                for (l, n) in [("", tr("Як у системі")), ("uk", "Українська"), ("en", "English")] {
                     if chip(ui, self.cfg.lang == l, n) {
                         self.cfg.lang = l.into();
                         i18n::choose(l);
@@ -843,8 +854,16 @@ impl App {
                 hint(ui, tr("Макропад перемикається разом із програмою."));
             });
             ui.add_space(10.0);
+            ui.add_enabled_ui(self.pad.is_some() && self.firmware >= 7, |ui| ui.horizontal(|ui| {
+                head(ui, tr("Клавіші для#sys"));
+                for (n, t) in [(0, tr("Автоматично")), (1, "Windows"), (2, "macOS")] {
+                    if chip(ui, self.system == n, t) && self.system != n && self.send(proto::system(n), 3) { self.system = n; self.try_at = Instant::now(); }
+                }
+                hint(ui, if keys::mac() { tr("Зараз: macOS. Ctrl стає Cmd, сполучення звичні для Mac.") } else { tr("Зараз: Windows.") });
+            }));
+            ui.add_space(10.0);
             head(ui, tr("Програма"));
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             if crate::win::installed() {
                 hint(ui, tr("Встановлено в систему, файл із завантажень більше не потрібен."));
             } else {
@@ -855,11 +874,11 @@ impl App {
                         Err(e) => self.say(format!("{}: {e}", tr("Не встановлено")), false),
                     }
                 }
-                hint(ui, tr("Покладе програму у вашу теку, додасть у меню «Пуск» і запускатиме разом із Windows. Права адміністратора не потрібні."));
+                hint(ui, if cfg!(target_os = "macos") { tr("Скопіює програму в теку «Програми» й запускатиме разом із системою.") } else { tr("Покладе програму у вашу теку, додасть у меню «Пуск» і запускатиме разом із Windows. Права адміністратора не потрібні.") });
             }
-            if ui.checkbox(&mut self.autostart, tr("Запускати разом із Windows")).changed() {
-                #[cfg(windows)]
-                if let Err(e) = crate::win::set_autostart(self.autostart) { self.autostart = !self.autostart; self.say(format!("{}: {e}", tr("Windows не дозволила")), false); }
+            if ui.checkbox(&mut self.autostart, tr("Запускати разом із системою")).changed() {
+                #[cfg(any(windows, target_os = "macos"))]
+                if let Err(e) = crate::win::set_autostart(self.autostart) { self.autostart = !self.autostart; self.say(format!("{}: {e}", tr("Система не дозволила")), false); }
             }
             ui.add_space(10.0);
             head(ui, tr("Клавіші"));
@@ -900,7 +919,7 @@ impl App {
                     if pad && !app && chip(ui, true, &format!("{} v{}", tr("Оновити макропад до"), r.firmware)) { self.flash(Some(r.firmware), move || r.firmware_file()); }
                 }
                 if ui.button(tr("Перевірити зараз")).clicked() { self.quiet = false; self.check_updates(); }
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "macos"))]
                 if ui.button(tr("Прошити з файлу…")).clicked() {
                     if let Some(f) = rfd::FileDialog::new().add_filter("UF2", &["uf2"]).pick_file() { self.flash(None, move || std::fs::read(f).map_err(|e| e.to_string())); }
                 }
@@ -1020,14 +1039,17 @@ pub fn run() {
             v.widgets.inactive.weak_bg_fill = Color32::from_rgb(46, 49, 57);
             v.widgets.inactive.bg_fill = Color32::from_rgb(60, 64, 74);
         });
+        #[cfg(target_os = "macos")]
+        crate::win::show_in_dock();
         Ok(Box::new(App::new()))
     }));
 }
 
 #[cfg(not(windows))]
 pub mod demo {
-    //! Pretend pad and screenshots, for working on the window without Windows
+    //! Pretend pad and screenshots, for working on the window without the real ones
     use super::*;
+    #[allow(dead_code)]
     #[derive(Default)]
     pub struct Desk;
     impl update::Rig for Desk {
@@ -1054,7 +1076,7 @@ pub mod demo {
                 },
                 (0xD9, 0x0E) => self.0.taps[m[2] as usize][m[3] as usize][m[4] as usize] = u16::from_be_bytes([m[5], m[6]]),
                 (5, l) => { let k = m[2] as usize * 3 + m[3] as usize; self.0.keys[l as usize][k] = u16::from_be_bytes([m[4], m[5]]); }
-                (0xD9, 1) => r[2..13].copy_from_slice(&[2, 8, 0, 19, 4, 20, 255, 255, 60, 1, 6]),
+                (0xD9, 1) => r[2..16].copy_from_slice(&[2, 8, 0, 19, 4, 20, 255, 255, 60, 1, 7, 0, (cfg!(target_os = "macos") || std::env::var_os("M9_MAC").is_some()) as u8, 0]),
                 (0xD9, 0x11) => r = proto::set_idle(&Idle::default()),
                 (0xD9, 0x0B) => { let k = self.0.knob[m[2] as usize]; r[4..6].copy_from_slice(&k[0].to_be_bytes()); r[6..8].copy_from_slice(&k[1].to_be_bytes()); }
                 (0xD9, 0x0C) => self.0.knob[m[2] as usize][m[3] as usize] = u16::from_be_bytes([m[4], m[5]]),
@@ -1080,7 +1102,7 @@ pub mod demo {
             (6, 0) => app.tab = Tab::Screen,
             (7, 0) => app.tab = Tab::More,
             (8, _) => std::process::exit(0),
-            (_, 9) => { let _ = std::process::Command::new("import").args(["-window", "root"]).arg(std::path::Path::new(&dir).join(format!("s{step}.png"))).status(); }
+            (_, 9) => { let _ = std::process::Command::new(if cfg!(target_os = "macos") { "screencapture" } else { "import" }).args(if cfg!(target_os = "macos") { &["-x"][..] } else { &["-window", "root"][..] }).arg(std::path::Path::new(&dir).join(format!("s{step}.png"))).status(); }
             _ => {}
         }
     }

@@ -7,6 +7,8 @@
 #include "raw_hid.h"
 #include "via.h"
 #include "dynamic_keymap.h"
+#include "os_detection.h"
+#include "osmap.h"
 
 enum custom { ADJ_BRI = QK_KB_0, ADJ_MODE, ADJ_HUE, ADJ_SPD, ADJ_SAT, ADJ_UP, ADJ_DN, ACT_1, ACT_LAST = ACT_1 + 23 }; // ACT_n: the companion runs action n
 
@@ -80,6 +82,7 @@ static char     pc_title[DYNAMIC_KEYMAP_LAYER_COUNT][28];
 static char     track[121], track_new[121];
 static uint32_t link_timer;
 static bool     link_on, light_borrowed;
+static uint8_t  link_host; // system of the companion, 0 = not told
 static uint32_t boot_at; // when the companion asked for the bootloader
 
 static void overlay(ui_screen_t s) {
@@ -114,7 +117,8 @@ static struct {
     uint32_t magic;
     uint8_t  ukrainian;
     uint8_t  app_seen; // the hint with the QR code is not needed any more
-    uint16_t spare;
+    uint8_t  system;   // 0 find out, 1 Windows, 2 macOS
+    uint8_t  spare;
     // Seconds without a touch, 0 = never: eyes look around, eyes close, screen goes dark, light dims, light goes out. Then percent of the dimmed light.
     uint16_t idle[IDLE_TIMES];
     uint16_t dim;
@@ -141,9 +145,14 @@ static void saved_byte(uint8_t *b, uint8_t v) {
 }
 // How long nobody touched the pad, against one of the times above
 static bool idle_for(uint8_t what) { return saved.idle[what] && last_input_activity_elapsed() > saved.idle[what] * 1000UL; }
-static void taps_down(uint16_t kc) { vial_keycode_down(kc); }
-static void taps_up(uint16_t kc) { vial_keycode_up(kc); }
-static void taps_tap(uint16_t kc) { vial_keycode_tap(kc); }
+static bool mac_key(uint16_t keycode, bool pressed);
+static void taps_down(uint16_t kc) { if (!mac_key(kc, true)) vial_keycode_down(kc); }
+static void taps_up(uint16_t kc) { if (!mac_key(kc, false)) vial_keycode_up(kc); }
+static void taps_tap(uint16_t kc) {
+    if (!mac_key(kc, true)) { vial_keycode_tap(kc); return; }
+    wait_ms(10);
+    mac_key(kc, false);
+}
 
 static void copy_text(char *dst, uint8_t size, const uint8_t *src, uint8_t len) {
     uint8_t n = 0;
@@ -163,6 +172,8 @@ static void light_restore(void) {
 }
 static void link_lost(void) {
     link_on   = false;
+    link_host = 0;
+    os_flip   = true;
     ui.volume = -1;
     track[0]  = 0;
     light_restore();
@@ -187,6 +198,8 @@ void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
             data[11] = rgb_matrix_is_enabled();
             data[12] = LINK_FIRMWARE;
             data[13] = saved.ukrainian;
+            data[14] = os_mac;
+            data[15] = saved.system;
             saved_byte(&saved.app_seen, 1);
             break;
         case LINK_LAYER:
@@ -277,6 +290,13 @@ void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
             saved.dim = data[12] > 100 ? 100 : data[12];
             eeconfig_update_user_datablock(saved.idle, (uint8_t *)saved.idle - (uint8_t *)&saved, sizeof saved.idle + sizeof saved.dim);
             break;
+        case LINK_HOST:
+            link_host = data[2];
+            os_flip   = data[3];
+            break;
+        case LINK_SYSTEM:
+            if (data[2] <= 2) saved_byte(&saved.system, data[2]);
+            break;
         case LINK_BYE: link_lost(); break;
         default: data[0] = id_unhandled;
     }
@@ -312,6 +332,39 @@ static bool several_presses(uint16_t keycode, keyrecord_t *record) {
     return true;
 }
 
+// Keys that go out as something else on a Mac. Remembered, so that the release fits even if the layer or the system has changed.
+static bool mac_key(uint16_t keycode, bool pressed) {
+    static struct { uint16_t kc, sent; } held[6];
+    if (!pressed) {
+        for (uint8_t i = 0; i < ARRAY_SIZE(held); i++) {
+            if (!held[i].sent || held[i].kc != keycode) continue;
+            unregister_code16(held[i].sent);
+            held[i].sent = 0;
+            return true;
+        }
+        return false;
+    }
+    if (os_mac && link_on) {
+        int8_t open = keycode == KC_CALC ? 0 : keycode == KC_MYCM ? 1 : keycode == KC_MAIL ? 2 : keycode == KC_WHOM ? 3 : -1;
+        if (open >= 0) {
+            uint8_t msg[32] = {LINK_ID, LINK_EVENT_OPEN, open};
+            raw_hid_send(msg, sizeof msg);
+            return true;
+        }
+    }
+    uint16_t sent = os_key(keycode, IS_LAYER_ON(L_WEB));
+    if (sent == keycode) return false;
+    for (uint8_t i = 0; i < ARRAY_SIZE(held); i++) {
+        if (held[i].sent) continue;
+        held[i].kc   = keycode;
+        held[i].sent = sent;
+        register_code16(sent);
+        return true;
+    }
+    tap_code16(sent);
+    return true;
+}
+
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     if (IS_ENCODEREVENT(record->event)) {
         if (record->event.pressed) {
@@ -344,7 +397,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         }
         return false;
     }
-    return true;
+    return !mac_key(keycode, record->event.pressed);
 }
 
 // Bare-board test: the green LED on the Pico is on while any key is held
@@ -352,6 +405,9 @@ void housekeeping_task_user(void) {
     taps_task(timer_read32());
     if (boot_at && timer_elapsed32(boot_at) > 150) reset_keyboard(); // the answer has left by now
     if (link_on && timer_elapsed32(link_timer) > LINK_TIMEOUT) link_lost();
+    // The choice in the settings, or what the companion says, or how the computer greeted the pad
+    uint8_t os = saved.system ? saved.system : link_host ? link_host : detected_host_os() == OS_MACOS || detected_host_os() == OS_IOS ? 2 : 1;
+    os_mac = os == 2;
     light_goal = idle_for(IDLE_LIGHT_OFF) ? 0 : idle_for(IDLE_DIM) ? saved.dim * 255 / 100 : 255;
     bool any = false;
     for (uint8_t r = 0; r < MATRIX_ROWS; r++) any |= matrix_get_row(r) != 0;
@@ -403,14 +459,16 @@ static void key_label(uint16_t kc, uint8_t layer, char *out) {
     };
     if (layer == L_SLICER) for (uint8_t i = 0; i < ARRAY_SIZE(slicer); i++) if (slicer[i].kc == kc) { strcpy(out, T(slicer[i].en, slicer[i].uk)); return; }
     if (layer == L_FUSION) for (uint8_t i = 0; i < ARRAY_SIZE(cad); i++) if (cad[i].kc == kc) { strcpy(out, T(cad[i].en, cad[i].uk)); return; }
+    if (os_mac && kc == G(KC_V)) { strcpy(out, T("Search", "Пошук")); return; }
     for (uint8_t i = 0; i < ARRAY_SIZE(names); i++) if (names[i].kc == kc) { strcpy(out, T(names[i].en, names[i].uk)); return; }
+    if (os_mac) kc = os_key(kc, layer == L_WEB);
     char *p = out;
     if (kc >= QK_MODS && kc <= QK_MODS_MAX) {
         uint8_t m = QK_MODS_GET_MODS(kc);
-        if (m & 1) *p++ = 'C';
+        if (m & 1) *p++ = os_mac ? '^' : 'C';
         if (m & 2) *p++ = 'S';
-        if (m & 4) *p++ = 'A';
-        if (m & 8) *p++ = 'G';
+        if (m & 4) *p++ = os_mac ? 'O' : 'A'; // Option
+        if (m & 8) *p++ = os_mac ? 'C' : 'G'; // Cmd
         *p++ = '+';
         kc = QK_MODS_GET_BASIC_KEYCODE(kc);
     }
@@ -446,6 +504,7 @@ bool oled_task_user(void) {
     }
     if (ui.screen == UI_GRID) {
         ui.title    = pc_title[layer][0] ? pc_title[layer] : layer_names[ui_uk][layer];
+        if (layer == L_SETUP && os_mac && !pc_title[layer][0]) ui.title = T("Settings Mac", "Налаштування Mac");
         ui.layer    = layer;
         ui.pressed  = 0;
         ui.multi    = 0;

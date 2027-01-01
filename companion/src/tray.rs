@@ -1,11 +1,13 @@
 //! The part that always runs: an icon near the clock and one thread that talks to the pad.
 use crate::{i18n::{self, tr}, update, config::{self, Config, SETUP_LAYER}, link::Usb, proto, win};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 use tray_icon::{menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem}, Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW, PostThreadMessageW, TranslateMessage, MSG, WM_APP, WM_QUIT};
-use windows::Win32::{Foundation::{LPARAM, WPARAM}, System::Threading::GetCurrentThreadId};
+
+/// For the main thread, from the others
+#[derive(Clone, Copy, PartialEq)]
+pub enum Tell { Quit, NewVersion, Rename }
 
 pub fn open_settings() {
     if let Ok(e) = std::env::current_exe() {
@@ -15,13 +17,10 @@ pub fn open_settings() {
 pub fn run() {
     let quit = Arc::new(AtomicBool::new(false));
     let q = quit.clone();
-    let main = unsafe { GetCurrentThreadId() };
-    MAIN.store(main, Relaxed);
+    let mut messages = win::Messages::new();
     let worker = std::thread::spawn(move || {
         work(&q, &win::QuitRequest::new());
-        unsafe {
-            let _ = PostThreadMessageW(main, WM_QUIT, WPARAM(0), LPARAM(0));
-        }
+        win::tell_main(Tell::Quit);
     });
 
     std::thread::spawn(watch_updates);
@@ -29,30 +28,25 @@ pub fn run() {
     let (set, auto, exit) = (MenuItem::new(tr("Налаштування"), true, None), CheckMenuItem::new(tr("Сам перемикає шари"), true, Config::load().auto_layer, None), MenuItem::new(tr("Вийти"), true, None));
     let new = MenuItem::new("", true, None);
     let _ = menu.append_items(&[&set, &auto, &PredefinedMenuItem::separator(), &exit]);
-    let mut b = TrayIconBuilder::new().with_tooltip("Macropad Ember").with_menu(Box::new(menu.clone())).with_menu_on_left_click(false);
+    let mut b = TrayIconBuilder::new().with_tooltip("Macropad Ember").with_menu(Box::new(menu.clone())).with_menu_on_left_click(cfg!(target_os = "macos")); // as every icon in the menu bar does
     if let Ok(i) = Icon::from_rgba(crate::icon(32), 32, 32) {
         b = b.with_icon(i);
     }
     let icon = b.build();
-    let mut m = MSG::default();
-    while unsafe { GetMessageW(&mut m, None, 0, 0) }.0 > 0 {
-        if m.message == NEW_VERSION {
+    while let Some(told) = messages.next() {
+        if told == Some(Tell::NewVersion) {
             let t = tr("Є новіша версія");
             new.set_text(t);
             let _ = menu.insert(&new, 0);
             if let Ok(i) = &icon { let _ = i.set_tooltip(Some(format!("Macropad Ember: {t}"))); }
-        } else if m.message == RENAME {
+        } else if told == Some(Tell::Rename) {
             set.set_text(tr("Налаштування"));
             auto.set_text(tr("Сам перемикає шари"));
             exit.set_text(tr("Вийти"));
             new.set_text(tr("Є новіша версія"));
         }
-        unsafe {
-            let _ = TranslateMessage(&m);
-            DispatchMessageW(&m);
-        }
         while let Ok(e) = TrayIconEvent::receiver().try_recv() {
-            if matches!(e, TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }) {
+            if !cfg!(target_os = "macos") && matches!(e, TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }) {
                 open_settings();
             }
         }
@@ -72,13 +66,7 @@ pub fn run() {
         }
     }
 }
-const NEW_VERSION: u32 = WM_APP + 1;
-const RENAME: u32 = WM_APP + 2;
-static MAIN: AtomicU32 = AtomicU32::new(0);
 static FIRMWARE: AtomicU8 = AtomicU8::new(0); // of the pad, 0 = not known
-fn tell_main(what: u32) {
-    unsafe { let _ = PostThreadMessageW(MAIN.load(Relaxed), what, WPARAM(0), LPARAM(0)); }
-}
 /// Asks GitHub soon after the start and then once a day, until there is something to tell
 fn watch_updates() {
     std::thread::sleep(Duration::from_secs(90));
@@ -86,7 +74,7 @@ fn watch_updates() {
         if Config::load().check_updates {
             if let Ok(r) = update::check() {
                 let pad = FIRMWARE.load(Relaxed);
-                if r.newer_app() || (pad > 0 && r.firmware > pad) { return tell_main(NEW_VERSION); }
+                if r.newer_app() || (pad > 0 && r.firmware > pad) { return win::tell_main(Tell::NewVersion); }
             }
         }
         std::thread::sleep(Duration::from_secs(24 * 3600));
@@ -126,6 +114,7 @@ fn serve(u: &Usb, quit: &AtomicBool, ask: &win::QuitRequest) -> Result<(), Strin
     let own = win::own_name();
     let mut cfg = Config::load();
     let mut seen = stamp();
+    u.send(&proto::host(win::HOST, win::natural_scroll()))?;
     push_texts(u, &cfg)?;
     let (mut front, mut volume, mut player) = (win::Front::default(), win::Volume::default(), win::Player::default());
     let mut sent_layer = None;
@@ -138,6 +127,8 @@ fn serve(u: &Usb, quit: &AtomicBool, ask: &win::QuitRequest) -> Result<(), Strin
         // Sleeps here until the pad says something or 150 ms pass
         if let Some(m) = u.read(150)? {
             if m[..2] == proto::hello()[..2] { FIRMWARE.store(proto::parse_hello(&m).firmware, Relaxed); }
+            #[cfg(target_os = "macos")]
+            if let Some(n) = proto::open_event(&m) { std::thread::spawn(move || win::open_known(n)); }
             if let Some(a) = proto::action_event(&m).and_then(|i| cfg.actions.get(i)) {
                 let a = a.clone();
                 std::thread::spawn(move || {
@@ -193,7 +184,7 @@ fn serve(u: &Usb, quit: &AtomicBool, ask: &win::QuitRequest) -> Result<(), Strin
             let old = std::mem::replace(&mut cfg, Config::load());
             if old.lang != cfg.lang {
                 i18n::choose(&cfg.lang);
-                tell_main(RENAME);
+                win::tell_main(Tell::Rename);
             }
             if old.layers != cfg.layers || old.lang != cfg.lang {
                 push_texts(u, &cfg)?;
@@ -206,6 +197,7 @@ fn serve(u: &Usb, quit: &AtomicBool, ask: &win::QuitRequest) -> Result<(), Strin
             }
             if old.show_volume && !cfg.show_volume {
                 u.send(&proto::bye())?;
+                u.send(&proto::host(win::HOST, win::natural_scroll()))?;
                 push_texts(u, &cfg)?;
                 (sent_volume, sent_track, sent_light) = (None, None, None);
             }
