@@ -115,7 +115,7 @@ fn translated() {
 fn signature() {
     let k = ed25519_compact::KeyPair::from_seed(ed25519_compact::Seed::new([7; 32]));
     let hex = |b: &[u8]| b.iter().map(|b| format!("{b:02x}")).collect::<String>();
-    let json = br#"{"app":"1.10.0","app_sha256":"aa","firmware":7,"firmware_sha256":"bb"}"#;
+    let json = br#"{"app":"1.10.0","app_sha256":"aa","mac_sha256":"cc","firmware":7,"firmware_sha256":"bb"}"#;
     let (sig, key) = (hex(&*k.sk.sign(json, None)), hex(&*k.pk));
     assert!(update::open(json, &sig, &key).unwrap().newer_app());
     assert!(update::open(&json.map(|b| if b == b'7' { b'8' } else { b }), &sig, &key).is_none());
